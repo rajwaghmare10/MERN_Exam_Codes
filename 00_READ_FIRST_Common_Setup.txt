@@ -1,0 +1,117 @@
+================================================================================
+MERN PRACTICAL EXAM — QUICK START GUIDE & VIVA CHEAT SHEET
+================================================================================
+
+1. BEFORE THE EXAM STARTS
+--------------------------------------------------------------------------------
+- Ensure Node.js is installed:
+  node -v
+- Ensure MongoDB Community Server is installed and running:
+  Open "MongoDB Compass" and click "Connect", or ensure the "mongod" service is active.
+- Default Mongo URL used in all solutions:
+  mongodb://127.0.0.1:27017/examdb
+
+2. THE SAME 3-STEP WORKFLOW FOR EVERY QUESTION
+--------------------------------------------------------------------------------
+Every single question is organized identically so you never get confused:
+
+[TERMINAL 1: BACKEND]
+  mkdir qN && cd qN
+  mkdir server && cd server
+  npm init -y
+  npm install express mongoose cors
+  (NOTE for Q09 ONLY: npm install express mongoose cors bcryptjs jsonwebtoken)
+  Create server.js -> Paste the BACKEND CODE from the question file.
+  node server.js
+  -> Prints: "Server running on http://localhost:5000"
+
+[TERMINAL 2: FRONTEND]
+  Open a second terminal, go to the "qN" folder:
+  npm create vite@latest client -- --template react
+  (If prompted, choose "React" and "JavaScript")
+  cd client
+  npm install
+  Open client/src/App.jsx -> Delete everything -> Paste the FRONTEND CODE.
+  npm run dev
+  -> Opens: http://localhost:5173
+
+* IMPORTANT: All frontend code uses modern inline styles! You do NOT need to touch
+  or configure any CSS file. Simply paste App.jsx and it works out of the box!
+
+3. AUTOMATIC DATA SEEDING (QUESTIONS 2, 6, 12)
+--------------------------------------------------------------------------------
+- Question 02 (Online Bookstore): Automatically inserts 6 books on server startup!
+- Question 06 (Online Quiz): Automatically inserts 10 MCQs on server startup!
+- Question 12 (Food Ordering): Automatically inserts 5 menu items on server startup!
+You do NOT need to manually add test items or call seed endpoints. They appear
+immediately when you open the page!
+
+4. COMMON ERRORS & HOW TO FIX THEM IN 10 SECONDS
+--------------------------------------------------------------------------------
+Error: "ECONNREFUSED 127.0.0.1:27017"
+Fix:   MongoDB is not running. Start MongoDB service or open MongoDB Compass.
+
+Error: "EADDRINUSE: address already in use :::5000"
+Fix:   Another backend is still running. Close the other terminal or press Ctrl+C
+       to stop it before starting a new question.
+
+Error: "CORS error" in browser console (F12)
+Fix:   Ensure `app.use(cors(), express.json());` is at the top of server.js
+       and restart the server (`node server.js`).
+
+Error: Blank white screen in browser
+Fix:   Press F12 and check Console. Usually either `node server.js` is not running,
+       or App.jsx had a syntax error during copy-pasting.
+
+5. VIVA QUESTIONS & INSTANT ANSWERS
+--------------------------------------------------------------------------------
+Q: What does MERN stand for?
+A: MongoDB (NoSQL Database), Express.js (Backend Web Framework),
+   React.js (Frontend UI Library), Node.js (JavaScript Runtime).
+
+Q: What is REST and CRUD?
+A: REST (Representational State Transfer) uses HTTP methods for CRUD:
+   - Create  -> POST
+   - Read    -> GET
+   - Update  -> PUT
+   - Delete  -> DELETE
+
+Q: What is Mongoose?
+A: An ODM (Object Data Modeling) library for MongoDB and Node.js. It defines schemas
+   and models to interact with MongoDB collections in JavaScript.
+
+Q: What is CORS?
+A: Cross-Origin Resource Sharing. A browser security mechanism that allows
+   frontend running on port 5173 to request data from backend on port 5000.
+
+Q: What are React Hooks used here?
+A: - useState: Manages state/data within the component (forms, lists, timers).
+   - useEffect: Runs side-effects, such as fetching data from API when page loads.
+
+Q: How does authentication work in Question 9?
+A: - Passwords are encrypted one-way using bcryptjs salt hashing before storing in DB.
+   - On successful login, the server issues a signed JSON Web Token (JWT).
+   - The React client stores the token in localStorage and sends it in the
+     `Authorization: Bearer <token>` header on every protected request.
+   - The auth middleware validates the token with jwt.verify() and retrieves req.uid.
+
+6. DIRECTORY STRUCTURE OF THIS FOLDER
+--------------------------------------------------------------------------------
+00_READ_FIRST_Common_Setup.txt         -> This quick guide & viva prep
+00_ALL_15_QUESTIONS_MASTER.txt         -> Single master file with ALL 15 solutions
+01_Student_Management_Portal.txt       -> Question 1 solution
+02_Online_Bookstore.txt                -> Question 2 solution
+03_Library_Management_System.txt       -> Question 3 solution
+04_Employee_Leave_Management.txt       -> Question 4 solution
+05_Hospital_Appointment_Booking.txt    -> Question 5 solution
+06_Online_Quiz_Application.txt         -> Question 6 solution
+07_Expense_Tracker.txt                 -> Question 7 solution
+08_Event_Registration_Portal.txt       -> Question 8 solution
+09_Notes_Blog_with_Authentication.txt  -> Question 9 solution
+10_Hostel_Room_Allocation.txt          -> Question 10 solution
+11_Job_Portal.txt                      -> Question 11 solution
+12_Food_Ordering_System.txt            -> Question 12 solution
+13_Inventory_Management_System.txt     -> Question 13 solution
+14_Complaint_Feedback_Management.txt   -> Question 14 solution
+15_Placement_Portal_Mini.txt           -> Question 15 solution
+================================================================================

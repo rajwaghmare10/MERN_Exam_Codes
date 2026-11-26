@@ -1,0 +1,207 @@
+================================================================================
+QUESTION 1: STUDENT MANAGEMENT PORTAL
+================================================================================
+Goal: Build a portal to add, view, update and delete student records
+(roll no., name, class, marks, email). Add a search box and a responsive table
+with a pass/fail indicator (marks >= 40 is Pass).
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. MongoDB stores student records via Mongoose model (roll, name, className, marks, email).
+2. Express provides 4 REST endpoints:
+   - GET /students    -> Fetches all student records
+   - POST /students   -> Adds a new student
+   - PUT /students/:id -> Updates existing student record
+   - DELETE /students/:id -> Removes a student record
+3. React renders a form for Add/Update, a live search box filtering by name/roll,
+   and an horizontally scrollable table showing marks and color-coded Pass/Fail.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running (or open MongoDB Compass and click Connect).
+2. Create project folders:
+   mkdir q1
+   cd q1
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q1" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Student = mongoose.model('Student', {
+  roll: String,
+  name: String,
+  className: String,
+  marks: Number,
+  email: String
+});
+
+app.get('/students', async (req, res) => res.json(await Student.find()));
+app.post('/students', async (req, res) => res.json(await Student.create(req.body)));
+app.put('/students/:id', async (req, res) => res.json(await Student.findByIdAndUpdate(req.params.id, req.body, { new: true })));
+app.delete('/students/:id', async (req, res) => { await Student.findByIdAndDelete(req.params.id); res.json({ ok: 1 }); });
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const empty = { roll: '', name: '', className: '', marks: '', email: '' };
+
+export default function App() {
+  const [list, setList] = useState([]);
+  const [form, setForm] = useState(empty);
+  const [editId, setEditId] = useState(null);
+  const [search, setSearch] = useState('');
+
+  const load = () => j('/students').then(setList);
+  useEffect(() => { load(); }, []);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const save = async e => {
+    e.preventDefault();
+    const payload = { ...form, marks: Number(form.marks) };
+    if (editId) {
+      await j('/students/' + editId, 'PUT', payload);
+    } else {
+      await j('/students', 'POST', payload);
+    }
+    setForm(empty);
+    setEditId(null);
+    load();
+  };
+
+  const del = async id => {
+    if (window.confirm('Delete student?')) {
+      await j('/students/' + id, 'DELETE');
+      load();
+    }
+  };
+
+  const edit = s => {
+    setForm(s);
+    setEditId(s._id);
+  };
+
+  const shown = list.filter(s =>
+    (s.name + ' ' + s.roll).toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Student Management Portal</h2>
+
+      <form onSubmit={save} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <h4>{editId ? 'Edit Student' : 'Add New Student'}</h4>
+        <input name="roll" placeholder="Roll No" value={form.roll} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input name="name" placeholder="Name" value={form.name} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input name="className" placeholder="Class" value={form.className} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input type="number" name="marks" placeholder="Marks (0-100)" value={form.marks} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input type="email" name="email" placeholder="Email" value={form.email} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <br />
+        <button style={{ margin: 5, padding: '8px 16px', background: editId ? '#ff9800' : '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+          {editId ? 'Update Student' : 'Add Student'}
+        </button>
+        {editId && (
+          <button type="button" onClick={() => { setForm(empty); setEditId(null); }} style={{ margin: 5, padding: '8px 16px', cursor: 'pointer' }}>
+            Cancel
+          </button>
+        )}
+      </form>
+
+      <input
+        placeholder="Search by name or roll no..."
+        value={search}
+        onChange={e => setSearch(e.target.value)}
+        style={{ width: '100%', padding: 10, marginBottom: 15, boxSizing: 'border-box' }}
+      />
+
+      <div style={{ overflowX: 'auto' }}>
+        <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+          <thead style={{ background: '#eee' }}>
+            <tr>
+              <th>Roll No</th>
+              <th>Name</th>
+              <th>Class</th>
+              <th>Marks</th>
+              <th>Email</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.length === 0 ? (
+              <tr><td colSpan="7" style={{ textAlign: 'center' }}>No students found.</td></tr>
+            ) : (
+              shown.map(s => {
+                const pass = Number(s.marks) >= 40;
+                return (
+                  <tr key={s._id}>
+                    <td>{s.roll}</td>
+                    <td>{s.name}</td>
+                    <td>{s.className}</td>
+                    <td>{s.marks}</td>
+                    <td>{s.email}</td>
+                    <td style={{ color: pass ? 'green' : 'red', fontWeight: 'bold' }}>
+                      {pass ? 'Pass' : 'Fail'}
+                    </td>
+                    <td>
+                      <button onClick={() => edit(s)} style={{ marginRight: 5, cursor: 'pointer' }}>Edit</button>
+                      <button onClick={() => del(s._id)} style={{ color: 'red', cursor: 'pointer' }}>Delete</button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Add a student with marks 75 -> Verify row appears with green "Pass".
+[ ] Add a student with marks 30 -> Verify row appears with red "Fail".
+[ ] Type roll or name in search box -> Verify table filters live.
+[ ] Click "Edit" on a student -> Form fills; change marks and click "Update Student".
+[ ] Click "Delete" on a student -> Row disappears from table.

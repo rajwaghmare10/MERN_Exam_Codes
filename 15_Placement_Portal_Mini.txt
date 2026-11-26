@@ -1,0 +1,283 @@
+================================================================================
+QUESTION 15: PLACEMENT PORTAL (MINI)
+================================================================================
+Goal: Build a student registration with profile and a company drive listing.
+Students can apply to drives, and an admin can view the applicant list and
+mark students as Selected or Not Selected.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Three Collections / Models:
+   - Student: name, email, branch, cgpa.
+   - Drive: company, role, package.
+   - Application: links student ObjectId and drive ObjectId (ref), status ('Applied', 'Selected', 'Not Selected').
+2. Duplicate Prevention: POST /apply checks if student already applied for that drive.
+3. Admin View:
+   - Adds placement drives (POST /drives).
+   - Views applicants per drive using Mongoose `.populate('student').populate('drive')`.
+   - Marks students as "Selected" or "Not Selected" via PUT /applications/:id.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q15
+   cd q15
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q15" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Student = mongoose.model('Student', {
+  name: String,
+  email: String,
+  branch: String,
+  cgpa: Number
+});
+
+const Drive = mongoose.model('Drive', {
+  company: String,
+  role: String,
+  package: String
+});
+
+const Application = mongoose.model('Application', {
+  student: { type: mongoose.Schema.Types.ObjectId, ref: 'Student' },
+  drive: { type: mongoose.Schema.Types.ObjectId, ref: 'Drive' },
+  status: { type: String, default: 'Applied' }
+});
+
+app.post('/students', async (req, res) => res.json(await Student.create(req.body)));
+app.get('/students', async (req, res) => res.json(await Student.find()));
+
+app.post('/drives', async (req, res) => res.json(await Drive.create(req.body)));
+app.get('/drives', async (req, res) => res.json(await Drive.find()));
+
+app.post('/apply', async (req, res) => {
+  const { student, drive } = req.body;
+  const existing = await Application.findOne({ student, drive });
+  if (existing) {
+    return res.status(409).json({ error: 'You have already applied for this company drive!' });
+  }
+  res.json(await Application.create(req.body));
+});
+
+app.get('/applications', async (req, res) => {
+  res.json(await Application.find().populate('student').populate('drive'));
+});
+
+app.put('/applications/:id', async (req, res) => {
+  res.json(await Application.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [students, setStudents] = useState([]);
+  const [drives, setDrives] = useState([]);
+  const [apps, setApps] = useState([]);
+
+  const [stForm, setStForm] = useState({ name: '', email: '', branch: 'CSE', cgpa: '' });
+  const [driveForm, setDriveForm] = useState({ company: '', role: '', package: '' });
+  const [activeStudentId, setActiveStudentId] = useState('');
+
+  const load = () => {
+    j('/students').then(data => {
+      setStudents(data);
+      if (data.length && !activeStudentId) setActiveStudentId(data[0]._id);
+    });
+    j('/drives').then(setDrives);
+    j('/applications').then(setApps);
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const registerStudent = async e => {
+    e.preventDefault();
+    await j('/students', 'POST', { ...stForm, cgpa: Number(stForm.cgpa) });
+    alert('Student registered successfully!');
+    setStForm({ name: '', email: '', branch: 'CSE', cgpa: '' });
+    load();
+  };
+
+  const addDrive = async e => {
+    e.preventDefault();
+    await j('/drives', 'POST', driveForm);
+    alert('Drive added successfully!');
+    setDriveForm({ company: '', role: '', package: '' });
+    load();
+  };
+
+  const applyDrive = async driveId => {
+    if (!activeStudentId) return alert('Register as a student first!');
+    const res = await j('/apply', 'POST', { student: activeStudentId, drive: driveId });
+    if (res.error) {
+      alert(res.error);
+    } else {
+      alert('Application submitted successfully!');
+      load();
+    }
+  };
+
+  const markStatus = async (id, status) => {
+    await j('/applications/' + id, 'PUT', { status });
+    load();
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 950, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <h2>Campus Placement Portal</h2>
+        <button onClick={() => setIsAdmin(!isAdmin)} style={{ padding: '8px 16px', background: '#303f9f', color: 'white', border: 'none', cursor: 'pointer' }}>
+          Switch to {isAdmin ? 'Student View' : 'Placement Cell (Admin)'}
+        </button>
+      </div>
+
+      {!isAdmin ? (
+        <div>
+          {/* Student Profile Registration */}
+          <form onSubmit={registerStudent} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+            <h4>Step 1: Student Profile Registration</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+              <input placeholder="Name" value={stForm.name} onChange={e => setStForm({ ...stForm, name: e.target.value })} required style={{ padding: 8 }} />
+              <input placeholder="Email" value={stForm.email} onChange={e => setStForm({ ...stForm, email: e.target.value })} required style={{ padding: 8 }} />
+              <select value={stForm.branch} onChange={e => setStForm({ ...stForm, branch: e.target.value })} style={{ padding: 8 }}>
+                <option>CSE</option>
+                <option>IT</option>
+                <option>ECE</option>
+                <option>Mechanical</option>
+              </select>
+              <input type="number" step="0.1" placeholder="CGPA" value={stForm.cgpa} onChange={e => setStForm({ ...stForm, cgpa: e.target.value })} required style={{ padding: 8 }} />
+            </div>
+            <button style={{ marginTop: 10, padding: '8px 16px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+              Register Profile
+            </button>
+          </form>
+
+          {/* Active Student Selector */}
+          <div style={{ background: '#e8eaf6', padding: 12, borderRadius: 8, marginBottom: 20 }}>
+            <b>Step 2: Select Your Registered Profile to Apply: </b>
+            <select value={activeStudentId} onChange={e => setActiveStudentId(e.target.value)} style={{ padding: 6, marginLeft: 10 }}>
+              {students.map(s => <option key={s._id} value={s._id}>{s.name} ({s.branch} - CGPA: {s.cgpa})</option>)}
+            </select>
+          </div>
+
+          {/* Drives Listing */}
+          <h3>Active Company Drives ({drives.length})</h3>
+          {drives.length === 0 ? <p>No placement drives announced yet.</p> : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 15 }}>
+              {drives.map(d => (
+                <div key={d._id} style={{ border: '1px solid #ccc', borderRadius: 8, padding: 15, background: '#fff' }}>
+                  <h3 style={{ margin: '0 0 5px 0' }}>{d.company}</h3>
+                  <p style={{ margin: '4px 0', color: '#555' }}>Role: <b>{d.role}</b></p>
+                  <p style={{ margin: '4px 0', color: '#2e7d32', fontWeight: 'bold' }}>Package: {d.package}</p>
+                  <button onClick={() => applyDrive(d._id)} style={{ marginTop: 10, width: '100%', padding: '8px', background: '#2196f3', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+                    Apply for Drive
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div>
+          {/* Add Drive Form */}
+          <form onSubmit={addDrive} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 25 }}>
+            <h4>Add New Company Drive</h4>
+            <input placeholder="Company Name (e.g. Google)" value={driveForm.company} onChange={e => setDriveForm({ ...driveForm, company: e.target.value })} required style={{ padding: 8, margin: 5 }} />
+            <input placeholder="Role (e.g. SDE-1)" value={driveForm.role} onChange={e => setDriveForm({ ...driveForm, role: e.target.value })} required style={{ padding: 8, margin: 5 }} />
+            <input placeholder="Package (e.g. 12 LPA)" value={driveForm.package} onChange={e => setDriveForm({ ...driveForm, package: e.target.value })} required style={{ padding: 8, margin: 5 }} />
+            <button style={{ padding: '8px 16px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer', margin: 5 }}>
+              Add Drive
+            </button>
+          </form>
+
+          {/* Applications Table */}
+          <h3>Student Applicants Review ({apps.length})</h3>
+          <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Company</th>
+                <th>Candidate Name</th>
+                <th>Email</th>
+                <th>Branch</th>
+                <th>CGPA</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {apps.length === 0 ? <tr><td colSpan="7" style={{ textAlign: 'center' }}>No applications received yet.</td></tr> : apps.map(a => (
+                <tr key={a._id}>
+                  <td><b>{a.drive?.company}</b></td>
+                  <td>{a.student?.name}</td>
+                  <td>{a.student?.email}</td>
+                  <td>{a.student?.branch}</td>
+                  <td>{a.student?.cgpa}</td>
+                  <td style={{ fontWeight: 'bold', color: a.status === 'Selected' ? 'green' : a.status === 'Not Selected' ? 'red' : 'orange' }}>
+                    {a.status}
+                  </td>
+                  <td>
+                    <button onClick={() => markStatus(a._id, 'Selected')} style={{ marginRight: 5, padding: '4px 8px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>Selected</button>
+                    <button onClick={() => markStatus(a._id, 'Not Selected')} style={{ padding: '4px 8px', background: '#f44336', color: 'white', border: 'none', cursor: 'pointer' }}>Not Selected</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Switch to Admin View -> Add Drive: Company="Infosys", Role="Specialist Programmer", Package="9.5 LPA".
+[ ] Switch to Student View -> Register Student: Name="Pooja", Email="pooja@gmail.com", Branch="CSE", CGPA=8.7.
+[ ] Select Pooja in profile dropdown -> Click "Apply for Drive" on Infosys.
+[ ] Try clicking "Apply for Drive" again -> Conflict alert: "You have already applied for this company drive!".
+[ ] Switch to Admin View -> See Pooja listed under Infosys.
+[ ] Click "Selected" button -> Status updates to green "Selected".

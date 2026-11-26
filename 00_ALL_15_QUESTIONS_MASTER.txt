@@ -1,0 +1,3450 @@
+﻿================================================================================
+MERN PRACTICAL EXAM — ALL 15 QUESTIONS COMPLETE MASTER GUIDE
+================================================================================
+Contains all 15 solutions with:
+- Exact Question & Requirements
+- Short Viva Answers & Concepts
+- Step-by-Step Terminal Commands (Backend & Frontend)
+- Full Working server/server.js (auto-connects to mongodb://127.0.0.1:27017/examdb)
+- Full Working client/src/App.jsx (inline styling, NO App.css file needed)
+- Step-by-Step Testing Checklist
+
+TABLE OF CONTENTS:
+01. Student Management Portal (CRUD, Live Search, Pass/Fail)
+02. Online Bookstore (Category Filter, Cart, Place Order, Auto-seeded)
+03. Library Management System (Issue/Return, Duplicate Issue Prevention)
+04. Employee Leave Management (Date Validation, Admin Approve/Reject)
+05. Hospital Appointment Booking (Double-Booking Conflict Check, Upcoming List)
+06. Online Quiz Application (Auto-seeded 10 MCQs, 30s Timer, Score Submission)
+07. Expense Tracker (CRUD, Month Picker, Category Filter, Total/Balance)
+08. Event Registration Portal (JS Validation, Duplicate Email Block, Admin List)
+09. Notes/Blog with Authentication (Bcrypt Password Hashing, JWT, Private Notes)
+10. Hostel Room Allocation (Capacity Limit Check, Vacant/Occupied/Full Status)
+11. Job Portal (Recruiter Post/View Applications, Student Search & Apply)
+12. Food Ordering System (Auto-seeded Menu, Live Bill Calc, Order History)
+13. Inventory Management System (CRUD, Low Stock Highlight, Total Value API)
+14. Complaint/Feedback Management (Priority, Status Update, Admin Filter)
+15. Placement Portal Mini (Student Profile, Company Drives, Admin Select/Reject)
+
+================================================================================
+
+================================================================================
+QUESTION 1: STUDENT MANAGEMENT PORTAL
+================================================================================
+Goal: Build a portal to add, view, update and delete student records
+(roll no., name, class, marks, email). Add a search box and a responsive table
+with a pass/fail indicator (marks >= 40 is Pass).
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. MongoDB stores student records via Mongoose model (roll, name, className, marks, email).
+2. Express provides 4 REST endpoints:
+   - GET /students    -> Fetches all student records
+   - POST /students   -> Adds a new student
+   - PUT /students/:id -> Updates existing student record
+   - DELETE /students/:id -> Removes a student record
+3. React renders a form for Add/Update, a live search box filtering by name/roll,
+   and an horizontally scrollable table showing marks and color-coded Pass/Fail.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running (or open MongoDB Compass and click Connect).
+2. Create project folders:
+   mkdir q1
+   cd q1
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q1" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Student = mongoose.model('Student', {
+  roll: String,
+  name: String,
+  className: String,
+  marks: Number,
+  email: String
+});
+
+app.get('/students', async (req, res) => res.json(await Student.find()));
+app.post('/students', async (req, res) => res.json(await Student.create(req.body)));
+app.put('/students/:id', async (req, res) => res.json(await Student.findByIdAndUpdate(req.params.id, req.body, { new: true })));
+app.delete('/students/:id', async (req, res) => { await Student.findByIdAndDelete(req.params.id); res.json({ ok: 1 }); });
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const empty = { roll: '', name: '', className: '', marks: '', email: '' };
+
+export default function App() {
+  const [list, setList] = useState([]);
+  const [form, setForm] = useState(empty);
+  const [editId, setEditId] = useState(null);
+  const [search, setSearch] = useState('');
+
+  const load = () => j('/students').then(setList);
+  useEffect(() => { load(); }, []);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const save = async e => {
+    e.preventDefault();
+    const payload = { ...form, marks: Number(form.marks) };
+    if (editId) {
+      await j('/students/' + editId, 'PUT', payload);
+    } else {
+      await j('/students', 'POST', payload);
+    }
+    setForm(empty);
+    setEditId(null);
+    load();
+  };
+
+  const del = async id => {
+    if (window.confirm('Delete student?')) {
+      await j('/students/' + id, 'DELETE');
+      load();
+    }
+  };
+
+  const edit = s => {
+    setForm(s);
+    setEditId(s._id);
+  };
+
+  const shown = list.filter(s =>
+    (s.name + ' ' + s.roll).toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Student Management Portal</h2>
+
+      <form onSubmit={save} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <h4>{editId ? 'Edit Student' : 'Add New Student'}</h4>
+        <input name="roll" placeholder="Roll No" value={form.roll} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input name="name" placeholder="Name" value={form.name} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input name="className" placeholder="Class" value={form.className} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input type="number" name="marks" placeholder="Marks (0-100)" value={form.marks} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input type="email" name="email" placeholder="Email" value={form.email} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <br />
+        <button style={{ margin: 5, padding: '8px 16px', background: editId ? '#ff9800' : '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+          {editId ? 'Update Student' : 'Add Student'}
+        </button>
+        {editId && (
+          <button type="button" onClick={() => { setForm(empty); setEditId(null); }} style={{ margin: 5, padding: '8px 16px', cursor: 'pointer' }}>
+            Cancel
+          </button>
+        )}
+      </form>
+
+      <input
+        placeholder="Search by name or roll no..."
+        value={search}
+        onChange={e => setSearch(e.target.value)}
+        style={{ width: '100%', padding: 10, marginBottom: 15, boxSizing: 'border-box' }}
+      />
+
+      <div style={{ overflowX: 'auto' }}>
+        <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+          <thead style={{ background: '#eee' }}>
+            <tr>
+              <th>Roll No</th>
+              <th>Name</th>
+              <th>Class</th>
+              <th>Marks</th>
+              <th>Email</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.length === 0 ? (
+              <tr><td colSpan="7" style={{ textAlign: 'center' }}>No students found.</td></tr>
+            ) : (
+              shown.map(s => {
+                const pass = Number(s.marks) >= 40;
+                return (
+                  <tr key={s._id}>
+                    <td>{s.roll}</td>
+                    <td>{s.name}</td>
+                    <td>{s.className}</td>
+                    <td>{s.marks}</td>
+                    <td>{s.email}</td>
+                    <td style={{ color: pass ? 'green' : 'red', fontWeight: 'bold' }}>
+                      {pass ? 'Pass' : 'Fail'}
+                    </td>
+                    <td>
+                      <button onClick={() => edit(s)} style={{ marginRight: 5, cursor: 'pointer' }}>Edit</button>
+                      <button onClick={() => del(s._id)} style={{ color: 'red', cursor: 'pointer' }}>Delete</button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Add a student with marks 75 -> Verify row appears with green "Pass".
+[ ] Add a student with marks 30 -> Verify row appears with red "Fail".
+[ ] Type roll or name in search box -> Verify table filters live.
+[ ] Click "Edit" on a student -> Form fills; change marks and click "Update Student".
+[ ] Click "Delete" on a student -> Row disappears from table.
+
+
+================================================================================
+
+================================================================================
+QUESTION 2: ONLINE BOOKSTORE
+================================================================================
+Goal: Create a catalogue page showing books from the database with category
+filters and an â€œAdd to Cartâ€ feature. Add REST APIs to list books and to store
+the cart or order.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Server automatically populates sample books in MongoDB on first startup.
+2. GET /books?category=Programming returns books filtered by category.
+3. React holds the cart in state as an array of items, calculating the total price.
+4. "Place Order" calls POST /orders to persist the order (items + total) in MongoDB.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q2
+   cd q2
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000 & sample books seeded automatically)
+
+6. Open a SECOND terminal in the "q2" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+
+const Book = mongoose.model('Book', { title: String, author: String, category: String, price: Number });
+const Order = mongoose.model('Order', { items: Array, total: Number, date: { type: Date, default: Date.now } });
+
+mongoose.connect('mongodb://127.0.0.1:27017/examdb').then(async () => {
+  if (!await Book.countDocuments()) {
+    await Book.insertMany([
+      { title: 'Clean Code', author: 'Robert Martin', category: 'Programming', price: 450 },
+      { title: 'JavaScript Good Parts', author: 'Douglas Crockford', category: 'Programming', price: 300 },
+      { title: 'Wings of Fire', author: 'A.P.J. Kalam', category: 'Biography', price: 250 },
+      { title: 'Steve Jobs', author: 'Walter Isaacson', category: 'Biography', price: 400 },
+      { title: 'Harry Potter', author: 'J.K. Rowling', category: 'Fiction', price: 500 },
+      { title: 'The Alchemist', author: 'Paulo Coelho', category: 'Fiction', price: 200 }
+    ]);
+    console.log('Sample books seeded!');
+  }
+});
+
+app.get('/books', async (req, res) => {
+  const cat = req.query.category;
+  res.json(await Book.find(cat && cat !== 'All' ? { category: cat } : {}));
+});
+app.post('/books', async (req, res) => res.json(await Book.create(req.body)));
+app.post('/orders', async (req, res) => res.json(await Order.create(req.body)));
+app.get('/orders', async (req, res) => res.json(await Order.find()));
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [books, setBooks] = useState([]);
+  const [cat, setCat] = useState('All');
+  const [cart, setCart] = useState([]);
+
+  useEffect(() => {
+    j('/books' + (cat !== 'All' ? '?category=' + encodeURIComponent(cat) : '')).then(setBooks);
+  }, [cat]);
+
+  const cats = ['All', 'Programming', 'Biography', 'Fiction'];
+
+  const addToCart = b => setCart([...cart, b]);
+  const removeFromCart = index => setCart(cart.filter((_, i) => i !== index));
+
+  const total = cart.reduce((sum, item) => sum + item.price, 0);
+
+  const placeOrder = async () => {
+    if (cart.length === 0) return alert('Cart is empty!');
+    await j('/orders', 'POST', {
+      items: cart.map(b => ({ title: b.title, price: b.price })),
+      total
+    });
+    alert('Order placed successfully! Total: Rs.' + total);
+    setCart([]);
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Online Bookstore</h2>
+
+      <div style={{ marginBottom: 20 }}>
+        <label><b>Filter by Category: </b></label>
+        <select value={cat} onChange={e => setCat(e.target.value)} style={{ padding: 6 }}>
+          {cats.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 15, marginBottom: 30 }}>
+        {books.map(b => (
+          <div key={b._id} style={{ border: '1px solid #ccc', borderRadius: 8, padding: 15, background: '#fafafa' }}>
+            <h4 style={{ margin: '0 0 8px 0' }}>{b.title}</h4>
+            <p style={{ margin: '4px 0', color: '#555', fontSize: 14 }}>Author: {b.author}</p>
+            <p style={{ margin: '4px 0', color: '#888', fontSize: 13 }}>Category: {b.category}</p>
+            <p style={{ margin: '8px 0', fontWeight: 'bold', color: '#2e7d32' }}>Rs. {b.price}</p>
+            <button onClick={() => addToCart(b)} style={{ width: '100%', padding: '6px 12px', background: '#1976d2', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+              Add to Cart
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ border: '2px solid #333', borderRadius: 8, padding: 15, background: '#fff' }}>
+        <h3>Shopping Cart ({cart.length} items)</h3>
+        {cart.length === 0 ? <p>Your cart is empty.</p> : (
+          <div>
+            <ul>
+              {cart.map((item, idx) => (
+                <li key={idx} style={{ marginBottom: 5 }}>
+                  {item.title} â€” Rs. {item.price}{' '}
+                  <button onClick={() => removeFromCart(idx)} style={{ color: 'red', marginLeft: 10, cursor: 'pointer' }}>Remove</button>
+                </li>
+              ))}
+            </ul>
+            <h4>Total Amount: Rs. {total}</h4>
+            <button onClick={placeOrder} style={{ padding: '10px 20px', background: '#388e3c', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 16 }}>
+              Place Order
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Open page -> Verify sample books show in cards.
+[ ] Change Category filter dropdown -> Books filter by selected category.
+[ ] Click "Add to Cart" on multiple books -> Verify cart count and total increase.
+[ ] Click "Remove" next to an item in cart -> Total decreases.
+[ ] Click "Place Order" -> Alert shows order placed, cart resets to 0 items.
+
+
+================================================================================
+
+================================================================================
+QUESTION 3: LIBRARY MANAGEMENT SYSTEM
+================================================================================
+Goal: Build a system where the librarian can add books and issue or return them
+to members. The APIs must prevent issuing a book that is already issued, and the
+page must show the list of currently issued books.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Each Book document has: title, author, and issuedTo (string, default empty).
+2. Issue API (POST /issue/:id): checks if book is already issued; if yes, returns
+   HTTP 400 error. If free, sets issuedTo = member name.
+3. Return API (POST /return/:id): clears the issuedTo field back to empty string.
+4. React frontend displays All Books with Issue/Return buttons, and a dedicated
+   table for "Currently Issued Books".
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q3
+   cd q3
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q3" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Book = mongoose.model('Book', {
+  title: String,
+  author: String,
+  issuedTo: { type: String, default: '' }
+});
+
+app.get('/books', async (req, res) => res.json(await Book.find()));
+app.post('/books', async (req, res) => res.json(await Book.create(req.body)));
+
+app.post('/issue/:id', async (req, res) => {
+  const b = await Book.findById(req.params.id);
+  if (!b) return res.status(404).json({ error: 'Book not found' });
+  if (b.issuedTo) return res.status(400).json({ error: 'Book is already issued to ' + b.issuedTo });
+  b.issuedTo = req.body.member;
+  await b.save();
+  res.json(b);
+});
+
+app.post('/return/:id', async (req, res) => {
+  res.json(await Book.findByIdAndUpdate(req.params.id, { issuedTo: '' }, { new: true }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [books, setBooks] = useState([]);
+  const [title, setTitle] = useState('');
+  const [author, setAuthor] = useState('');
+  const [member, setMember] = useState('');
+
+  const load = () => j('/books').then(setBooks);
+  useEffect(() => { load(); }, []);
+
+  const addBook = async e => {
+    e.preventDefault();
+    if (!title || !author) return alert('Enter title and author');
+    await j('/books', 'POST', { title, author });
+    setTitle('');
+    setAuthor('');
+    load();
+  };
+
+  const issueBook = async id => {
+    if (!member.trim()) return alert('Please enter Member Name in the box above first!');
+    const res = await j('/issue/' + id, 'POST', { member: member.trim() });
+    if (res.error) alert(res.error);
+    else { alert('Book issued to ' + member); setMember(''); }
+    load();
+  };
+
+  const returnBook = async id => {
+    await j('/return/' + id, 'POST');
+    alert('Book returned successfully!');
+    load();
+  };
+
+  const issuedList = books.filter(b => b.issuedTo);
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Library Management System</h2>
+
+      {/* Add Book Form */}
+      <form onSubmit={addBook} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <h4>Add New Book</h4>
+        <input placeholder="Book Title" value={title} onChange={e => setTitle(e.target.value)} required style={{ padding: 8, marginRight: 8 }} />
+        <input placeholder="Author" value={author} onChange={e => setAuthor(e.target.value)} required style={{ padding: 8, marginRight: 8 }} />
+        <button style={{ padding: '8px 16px', background: '#2196f3', color: 'white', border: 'none', cursor: 'pointer' }}>Add Book</button>
+      </form>
+
+      {/* Member Input for Issuing */}
+      <div style={{ background: '#e3f2fd', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <b>Issue to Member: </b>
+        <input
+          placeholder="Enter Member Name..."
+          value={member}
+          onChange={e => setMember(e.target.value)}
+          style={{ padding: 8, width: 250, marginRight: 10 }}
+        />
+        <span style={{ fontSize: 13, color: '#555' }}>(Type name here, then click "Issue" on any available book)</span>
+      </div>
+
+      {/* All Books Table */}
+      <h3>All Books Catalogue</h3>
+      <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 30 }}>
+        <thead style={{ background: '#eee' }}>
+          <tr>
+            <th>Title</th>
+            <th>Author</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {books.length === 0 ? <tr><td colSpan="4" style={{ textAlign: 'center' }}>No books added yet.</td></tr> : books.map(b => (
+            <tr key={b._id}>
+              <td>{b.title}</td>
+              <td>{b.author}</td>
+              <td style={{ color: b.issuedTo ? 'red' : 'green', fontWeight: 'bold' }}>
+                {b.issuedTo ? 'Issued to: ' + b.issuedTo : 'Available'}
+              </td>
+              <td>
+                {b.issuedTo ? (
+                  <button onClick={() => returnBook(b._id)} style={{ padding: '4px 10px', background: '#ff9800', color: 'white', border: 'none', cursor: 'pointer' }}>Return</button>
+                ) : (
+                  <button onClick={() => issueBook(b._id)} style={{ padding: '4px 10px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>Issue</button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {/* Currently Issued Books */}
+      <h3>Currently Issued Books ({issuedList.length})</h3>
+      {issuedList.length === 0 ? <p>No books are currently issued.</p> : (
+        <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead style={{ background: '#ffebee' }}>
+            <tr><th>Book Title</th><th>Author</th><th>Issued To</th></tr>
+          </thead>
+          <tbody>
+            {issuedList.map(b => (
+              <tr key={b._id}><td>{b.title}</td><td>{b.author}</td><td><b>{b.issuedTo}</b></td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Add 2 books: "Computer Networks" by Tanenbaum, "Operating Systems" by Galvin.
+[ ] Type member name "Rahul" -> Click "Issue" on "Computer Networks".
+[ ] Verify status changes to "Issued to: Rahul" and it appears in "Currently Issued Books".
+[ ] Verify the button changes from "Issue" to "Return".
+[ ] Click "Return" -> Status becomes "Available" and it disappears from "Currently Issued".
+
+
+================================================================================
+
+================================================================================
+QUESTION 4: EMPLOYEE LEAVE MANAGEMENT
+================================================================================
+Goal: Create a form for employees to apply for leave (dates, reason, type) with
+date validation. Include an admin view to approve or reject requests, and store
+the status in the database.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Employees apply for leave with Name, Type (Sick/Casual/Paid), From Date, To Date,
+   and Reason. Status defaults to "Pending".
+2. Date validation (To Date must not be earlier than From Date) is checked on BOTH
+   the client form and the Express POST /leaves route (returns 400 if invalid).
+3. The Admin View displays all applications and lets the admin click "Approve"
+   or "Reject", updating status via PUT /leaves/:id in MongoDB.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q4
+   cd q4
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q4" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Leave = mongoose.model('Leave', {
+  name: String,
+  type: String,
+  from: String,
+  to: String,
+  reason: String,
+  status: { type: String, default: 'Pending' }
+});
+
+app.get('/leaves', async (req, res) => res.json(await Leave.find()));
+app.post('/leaves', async (req, res) => {
+  if (req.body.to < req.body.from) {
+    return res.status(400).json({ error: 'To Date cannot be earlier than From Date' });
+  }
+  res.json(await Leave.create(req.body));
+});
+app.put('/leaves/:id', async (req, res) => {
+  res.json(await Leave.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const empty = { name: '', type: 'Sick Leave', from: '', to: '', reason: '' };
+
+export default function App() {
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [form, setForm] = useState(empty);
+  const [list, setList] = useState([]);
+
+  const load = () => j('/leaves').then(setList);
+  useEffect(() => { load(); }, []);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const applyLeave = async e => {
+    e.preventDefault();
+    if (form.to < form.from) return alert('Validation Error: "To Date" cannot be earlier than "From Date"!');
+    const res = await j('/leaves', 'POST', form);
+    if (res.error) return alert(res.error);
+    alert('Leave applied successfully (Status: Pending)');
+    setForm(empty);
+    load();
+  };
+
+  const updateStatus = async (id, status) => {
+    await j('/leaves/' + id, 'PUT', { status });
+    load();
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <h2>Employee Leave Management</h2>
+        <button onClick={() => setIsAdmin(!isAdmin)} style={{ padding: '8px 16px', background: '#673ab7', color: 'white', border: 'none', cursor: 'pointer' }}>
+          Switch to {isAdmin ? 'Employee Form' : 'Admin View'}
+        </button>
+      </div>
+
+      {!isAdmin ? (
+        <form onSubmit={applyLeave} style={{ background: '#f4f4f4', padding: 20, borderRadius: 8 }}>
+          <h3>Apply for Leave</h3>
+          <p>Employee Name:<br /><input name="name" value={form.name} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+          <p>Leave Type:<br />
+            <select name="type" value={form.type} onChange={change} style={{ width: '100%', padding: 8 }}>
+              <option>Sick Leave</option>
+              <option>Casual Leave</option>
+              <option>Paid Leave</option>
+            </select>
+          </p>
+          <p>From Date:<br /><input type="date" name="from" value={form.from} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+          <p>To Date:<br /><input type="date" name="to" value={form.to} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+          <p>Reason:<br /><textarea name="reason" value={form.reason} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+          <button style={{ padding: '10px 20px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>Submit Application</button>
+        </form>
+      ) : (
+        <div>
+          <h3>Admin â€” All Leave Requests</h3>
+          <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Employee</th>
+                <th>Type</th>
+                <th>Duration</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.length === 0 ? <tr><td colSpan="6" style={{ textAlign: 'center' }}>No requests.</td></tr> : list.map(l => (
+                <tr key={l._id}>
+                  <td>{l.name}</td>
+                  <td>{l.type}</td>
+                  <td>{l.from} to {l.to}</td>
+                  <td>{l.reason}</td>
+                  <td style={{ fontWeight: 'bold', color: l.status === 'Approved' ? 'green' : l.status === 'Rejected' ? 'red' : 'orange' }}>
+                    {l.status}
+                  </td>
+                  <td>
+                    {l.status === 'Pending' ? (
+                      <>
+                        <button onClick={() => updateStatus(l._id, 'Approved')} style={{ marginRight: 5, background: '#4caf50', color: 'white', border: 'none', padding: '4px 8px', cursor: 'pointer' }}>Approve</button>
+                        <button onClick={() => updateStatus(l._id, 'Rejected')} style={{ background: '#f44336', color: 'white', border: 'none', padding: '4px 8px', cursor: 'pointer' }}>Reject</button>
+                      </>
+                    ) : 'Completed'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Test date validation: Pick From = 2026-12-10, To = 2026-12-05 -> Click Submit -> Alert blocks it.
+[ ] Pick valid dates (From = 2026-12-01, To = 2026-12-05) -> Click Submit -> Success alert.
+[ ] Click "Switch to Admin View" -> See the leave request with "Pending" status.
+[ ] Click "Approve" -> Status changes to green "Approved".
+
+
+================================================================================
+
+================================================================================
+QUESTION 5: HOSPITAL APPOINTMENT BOOKING
+================================================================================
+Goal: Build a booking form (patient, doctor, date, time slot). The API must
+reject double booking of the same doctor slot, and the page must list the
+upcoming appointments.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Double-booking prevention: Express POST /appointments checks if an appointment
+   already exists with the same { doctor, date, slot }. If found, it returns
+   HTTP 409 Conflict error.
+2. Upcoming appointments: GET /appointments queries MongoDB sorted chronologically
+   by date and slot. React displays only today's and future appointments.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q5
+   cd q5
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q5" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Appt = mongoose.model('Appt', {
+  patient: String,
+  doctor: String,
+  date: String,
+  slot: String
+});
+
+app.post('/appointments', async (req, res) => {
+  const { doctor, date, slot } = req.body;
+  const exists = await Appt.findOne({ doctor, date, slot });
+  if (exists) {
+    return res.status(409).json({ error: 'Conflict: ' + doctor + ' is already booked for ' + slot + ' on ' + date + '!' });
+  }
+  res.json(await Appt.create(req.body));
+});
+
+app.get('/appointments', async (req, res) => {
+  res.json(await Appt.find().sort({ date: 1, slot: 1 }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const slots = ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '03:00 PM', '04:00 PM'];
+const todayStr = new Date().toLocaleDateString('en-CA');
+const empty = { patient: '', doctor: 'Dr. Sharma (Cardiology)', date: todayStr, slot: slots[0] };
+
+export default function App() {
+  const [form, setForm] = useState(empty);
+  const [list, setList] = useState([]);
+
+  const load = () => j('/appointments').then(setList);
+  useEffect(() => { load(); }, []);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const book = async e => {
+    e.preventDefault();
+    const res = await j('/appointments', 'POST', form);
+    if (res.error) {
+      alert(res.error);
+    } else {
+      alert('Appointment successfully booked!');
+      setForm({ ...empty, patient: '' });
+      load();
+    }
+  };
+
+  const upcoming = list.filter(a => a.date >= todayStr);
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Hospital Appointment Booking</h2>
+
+      <form onSubmit={book} style={{ background: '#f4f4f4', padding: 20, borderRadius: 8, marginBottom: 20 }}>
+        <h3>Book an Appointment</h3>
+        <p>Patient Name:<br /><input name="patient" placeholder="e.g. John Doe" value={form.patient} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+        <p>Select Doctor:<br />
+          <select name="doctor" value={form.doctor} onChange={change} style={{ width: '100%', padding: 8 }}>
+            <option>Dr. Sharma (Cardiology)</option>
+            <option>Dr. Patil (Neurology)</option>
+            <option>Dr. Khan (Orthopedics)</option>
+          </select>
+        </p>
+        <p>Appointment Date:<br /><input type="date" name="date" min={todayStr} value={form.date} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+        <p>Time Slot:<br />
+          <select name="slot" value={form.slot} onChange={change} style={{ width: '100%', padding: 8 }}>
+            {slots.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </p>
+        <button style={{ padding: '10px 20px', background: '#00897b', color: 'white', border: 'none', cursor: 'pointer' }}>Book Slot</button>
+      </form>
+
+      <h3>Upcoming Appointments ({upcoming.length})</h3>
+      <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead style={{ background: '#e0f2f1' }}>
+          <tr>
+            <th>Date</th>
+            <th>Slot</th>
+            <th>Doctor</th>
+            <th>Patient Name</th>
+          </tr>
+        </thead>
+        <tbody>
+          {upcoming.length === 0 ? <tr><td colSpan="4" style={{ textAlign: 'center' }}>No upcoming appointments.</td></tr> : upcoming.map(a => (
+            <tr key={a._id}>
+              <td>{a.date}</td>
+              <td><b>{a.slot}</b></td>
+              <td>{a.doctor}</td>
+              <td>{a.patient}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Book Patient "Asha" with Dr. Sharma on 10:00 AM -> Success alert and shows in table.
+[ ] Try to book Patient "Vikram" with SAME doctor (Dr. Sharma), SAME date, SAME 10:00 AM slot.
+[ ] Verify Conflict alert pops up: "Dr. Sharma is already booked for 10:00 AM on this date!"
+[ ] Book Vikram with Dr. Patil on 10:00 AM -> Works successfully (different doctor).
+
+
+================================================================================
+
+================================================================================
+QUESTION 6: ONLINE QUIZ APPLICATION
+================================================================================
+Goal: Fetch 10 MCQs from the database, show them one at a time with a timer,
+calculate the score on submission through an API, and save each attempt in a
+results collection or table.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Server automatically inserts 10 sample MCQs into MongoDB on startup.
+2. GET /questions fetches 10 questions hiding the correct answer (-answer projection)
+   for cheating prevention.
+3. React shows one question at a time with a 30-second countdown timer. When timer
+   hits 0, it auto-advances to the next question.
+4. POST /submit receives user-selected answers, evaluates against database answers,
+   calculates score, and saves the attempt in the Result collection.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q6
+   cd q6
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000 & 10 MCQs seeded)
+
+6. Open a SECOND terminal in the "q6" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+
+const Question = mongoose.model('Question', {
+  q: String,
+  options: [String],
+  answer: Number
+});
+
+const Result = mongoose.model('Result', {
+  name: String,
+  score: Number,
+  total: Number,
+  date: { type: Date, default: Date.now }
+});
+
+mongoose.connect('mongodb://127.0.0.1:27017/examdb').then(async () => {
+  if (!await Question.countDocuments()) {
+    const d = [
+      ['2 + 2 = ?', ['3', '4', '5', '6'], 1],
+      ['Capital of India?', ['Mumbai', 'New Delhi', 'Pune', 'Goa'], 1],
+      ['React is a ___?', ['Library', 'Database', 'Operating System', 'Browser'], 0],
+      ['MongoDB is a ___ database?', ['SQL', 'NoSQL Document', 'Graph', 'Hierarchical'], 1],
+      ['Express.js runs on top of ___?', ['Node.js', 'Java', 'PHP', 'Python'], 0],
+      ['HTML stands for?', ['HyperText Markup Language', 'High Tech Markup', 'Home Tool Multi Language', 'None'], 0],
+      ['JavaScript keyword to declare a constant?', ['var', 'let', 'const', 'constant'], 2],
+      ['Default port of Vite React development server?', ['3000', '5173', '8080', '5000'], 1],
+      ['In MERN stack, M stands for?', ['MySQL', 'MongoDB', 'MariaDB', 'Maven'], 1],
+      ['HTTP method used to create a new resource?', ['GET', 'POST', 'PUT', 'DELETE'], 1]
+    ];
+    await Question.insertMany(d.map(x => ({ q: x[0], options: x[1], answer: x[2] })));
+    console.log('10 Quiz questions seeded into MongoDB!');
+  }
+});
+
+app.get('/questions', async (req, res) => {
+  res.json(await Question.find({}, '-answer').limit(10));
+});
+
+app.post('/submit', async (req, res) => {
+  const { name, answers } = req.body;
+  const questions = await Question.find().limit(10);
+  let score = 0;
+  questions.forEach(q => {
+    if (answers[q._id] === q.answer) score++;
+  });
+  const result = await Result.create({ name, score, total: questions.length });
+  res.json({ score, total: questions.length });
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [qs, setQs] = useState([]);
+  const [idx, setIdx] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [timer, setTimer] = useState(30);
+  const [result, setResult] = useState(null);
+  const [name, setName] = useState('');
+  const [started, setStarted] = useState(false);
+
+  useEffect(() => {
+    j('/questions').then(setQs);
+  }, []);
+
+  const submitQuiz = async () => {
+    const res = await j('/submit', 'POST', { name, answers });
+    setResult(res);
+  };
+
+  const nextQuestion = () => {
+    if (idx < qs.length - 1) {
+      setIdx(idx + 1);
+      setTimer(30);
+    } else {
+      submitQuiz();
+    }
+  };
+
+  // Timer countdown and auto-advance
+  useEffect(() => {
+    if (!started || result) return;
+    if (timer === 0) {
+      nextQuestion();
+      return;
+    }
+    const t = setTimeout(() => setTimer(timer - 1), 1000);
+    return () => clearTimeout(t);
+  }, [timer, started, result, idx]);
+
+  if (result) {
+    return (
+      <div style={{ padding: 40, textAlign: 'center', fontFamily: 'Arial, sans-serif' }}>
+        <h2>Quiz Completed!</h2>
+        <div style={{ background: '#e8f5e9', padding: 25, borderRadius: 8, display: 'inline-block' }}>
+          <h3>Congratulations, {name}!</h3>
+          <p style={{ fontSize: 22, fontWeight: 'bold', color: '#2e7d32' }}>
+            Your Score: {result.score} / {result.total}
+          </p>
+          <p>Your attempt has been saved to the database.</p>
+          <button onClick={() => window.location.reload()} style={{ padding: '8px 16px', background: '#2196f3', color: 'white', border: 'none', cursor: 'pointer' }}>
+            Take Quiz Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!started) {
+    return (
+      <div style={{ padding: 30, maxWidth: 500, margin: '50px auto', border: '1px solid #ccc', borderRadius: 8, fontFamily: 'Arial, sans-serif' }}>
+        <h2>Online Quiz Portal</h2>
+        <p>Enter your name to start the 10-question timed quiz:</p>
+        <input
+          placeholder="Enter Your Name..."
+          value={name}
+          onChange={e => setName(e.target.value)}
+          style={{ width: '100%', padding: 10, boxSizing: 'border-box', marginBottom: 15 }}
+        />
+        <button
+          disabled={!name.trim() || qs.length === 0}
+          onClick={() => setStarted(true)}
+          style={{ width: '100%', padding: 12, background: name.trim() ? '#4caf50' : '#ccc', color: 'white', border: 'none', cursor: 'pointer', fontSize: 16 }}
+        >
+          {qs.length === 0 ? 'Loading Questions...' : 'Start Quiz'}
+        </button>
+      </div>
+    );
+  }
+
+  const currentQ = qs[idx];
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 700, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #ddd', paddingBottom: 10 }}>
+        <h3>Question {idx + 1} of {qs.length}</h3>
+        <span style={{ fontSize: 18, fontWeight: 'bold', color: timer <= 10 ? 'red' : '#333' }}>
+          â± Time Left: {timer}s
+        </span>
+      </div>
+
+      <h3 style={{ margin: '20px 0' }}>{currentQ?.q}</h3>
+
+      <div style={{ marginBottom: 25 }}>
+        {currentQ?.options.map((opt, optIdx) => (
+          <div key={optIdx} style={{ margin: '10px 0', padding: 10, background: answers[currentQ._id] === optIdx ? '#bbdefb' : '#f5f5f5', borderRadius: 6, cursor: 'pointer' }}>
+            <label style={{ cursor: 'pointer', display: 'block' }}>
+              <input
+                type="radio"
+                name={`question_${currentQ._id}`}
+                checked={answers[currentQ._id] === optIdx}
+                onChange={() => setAnswers({ ...answers, [currentQ._id]: optIdx })}
+                style={{ marginRight: 10 }}
+              />
+              {opt}
+            </label>
+          </div>
+        ))}
+      </div>
+
+      <button
+        onClick={nextQuestion}
+        style={{ padding: '10px 25px', background: '#1976d2', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 16 }}
+      >
+        {idx < qs.length - 1 ? 'Next Question â†’' : 'Submit Quiz'}
+      </button>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Type Name -> Click "Start Quiz".
+[ ] Answer Question 1 -> Verify timer is ticking down.
+[ ] Click "Next Question" -> Index advances to Question 2/10, timer resets to 30s.
+[ ] Answer remaining questions and click "Submit Quiz".
+[ ] Verify Score screen displays: "Your Score: X / 10" and result is stored in MongoDB.
+
+
+================================================================================
+
+================================================================================
+QUESTION 7: EXPENSE TRACKER
+================================================================================
+Goal: Allow users to add, edit and delete income and expense entries by category.
+Show the monthly total and balance, and implement a category filter.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Single Mongoose model "Entry" stores: title, type ('income' or 'expense'),
+   category, amount (Number), and date ('YYYY-MM-DD').
+2. Full CRUD REST APIs: GET, POST, PUT, DELETE /entries.
+3. React filters entries by selected month and category.
+4. Summary calculates:
+   - Total Income = sum of amounts where type === 'income'
+   - Total Expense = sum of amounts where type === 'expense'
+   - Net Balance = Total Income - Total Expense.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q7
+   cd q7
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q7" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Entry = mongoose.model('Entry', {
+  title: String,
+  type: String, // 'income' or 'expense'
+  category: String,
+  amount: Number,
+  date: String
+});
+
+app.get('/entries', async (req, res) => res.json(await Entry.find()));
+app.post('/entries', async (req, res) => res.json(await Entry.create(req.body)));
+app.put('/entries/:id', async (req, res) => res.json(await Entry.findByIdAndUpdate(req.params.id, req.body, { new: true })));
+app.delete('/entries/:id', async (req, res) => { await Entry.findByIdAndDelete(req.params.id); res.json({ ok: 1 }); });
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const empty = { title: '', type: 'expense', category: 'Food', amount: '', date: new Date().toLocaleDateString('en-CA') };
+const categories = ['Food', 'Salary', 'Rent', 'Travel', 'Bills', 'Shopping', 'Other'];
+
+export default function App() {
+  const [list, setList] = useState([]);
+  const [form, setForm] = useState(empty);
+  const [editId, setEditId] = useState(null);
+  const [catFilter, setCatFilter] = useState('All');
+  const [monthFilter, setMonthFilter] = useState(new Date().toLocaleDateString('en-CA').slice(0, 7)); // 'YYYY-MM'
+
+  const load = () => j('/entries').then(setList);
+  useEffect(() => { load(); }, []);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const save = async e => {
+    e.preventDefault();
+    const payload = { ...form, amount: Number(form.amount) };
+    if (editId) {
+      await j('/entries/' + editId, 'PUT', payload);
+    } else {
+      await j('/entries', 'POST', payload);
+    }
+    setForm(empty);
+    setEditId(null);
+    load();
+  };
+
+  const del = async id => {
+    if (window.confirm('Delete entry?')) {
+      await j('/entries/' + id, 'DELETE');
+      load();
+    }
+  };
+
+  const edit = item => {
+    setForm(item);
+    setEditId(item._id);
+  };
+
+  // Filter by Month and Category
+  const filtered = list.filter(item => {
+    const matchMonth = item.date.startsWith(monthFilter);
+    const matchCat = catFilter === 'All' || item.category === catFilter;
+    return matchMonth && matchCat;
+  });
+
+  const totalIncome = filtered.filter(x => x.type === 'income').reduce((s, x) => s + Number(x.amount), 0);
+  const totalExpense = filtered.filter(x => x.type === 'expense').reduce((s, x) => s + Number(x.amount), 0);
+  const balance = totalIncome - totalExpense;
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Personal Expense Tracker</h2>
+
+      {/* Entry Form */}
+      <form onSubmit={save} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <h4>{editId ? 'Edit Entry' : 'Add New Transaction'}</h4>
+        <input name="title" placeholder="Description/Title" value={form.title} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <select name="type" value={form.type} onChange={change} style={{ margin: 5, padding: 8 }}>
+          <option value="expense">Expense</option>
+          <option value="income">Income</option>
+        </select>
+        <select name="category" value={form.category} onChange={change} style={{ margin: 5, padding: 8 }}>
+          {categories.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <input type="number" name="amount" placeholder="Amount" value={form.amount} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input type="date" name="date" value={form.date} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <button style={{ margin: 5, padding: '8px 16px', background: editId ? '#ff9800' : '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+          {editId ? 'Update' : 'Add Entry'}
+        </button>
+        {editId && (
+          <button type="button" onClick={() => { setForm(empty); setEditId(null); }} style={{ margin: 5, padding: '8px 16px', cursor: 'pointer' }}>
+            Cancel
+          </button>
+        )}
+      </form>
+
+      {/* Monthly Summary Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 15, marginBottom: 20, textAlign: 'center' }}>
+        <div style={{ background: '#e8f5e9', padding: 15, borderRadius: 8 }}>
+          <h4>Total Income</h4>
+          <p style={{ fontSize: 20, fontWeight: 'bold', color: 'green', margin: 0 }}>Rs. {totalIncome}</p>
+        </div>
+        <div style={{ background: '#ffebee', padding: 15, borderRadius: 8 }}>
+          <h4>Total Expense</h4>
+          <p style={{ fontSize: 20, fontWeight: 'bold', color: 'red', margin: 0 }}>Rs. {totalExpense}</p>
+        </div>
+        <div style={{ background: '#e3f2fd', padding: 15, borderRadius: 8 }}>
+          <h4>Net Balance</h4>
+          <p style={{ fontSize: 20, fontWeight: 'bold', color: balance >= 0 ? '#1565c0' : 'red', margin: 0 }}>Rs. {balance}</p>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div style={{ background: '#fafafa', padding: 10, border: '1px solid #ddd', borderRadius: 6, marginBottom: 15 }}>
+        <b>Filters: </b>
+        <label style={{ marginLeft: 10 }}>Month: </label>
+        <input type="month" value={monthFilter} onChange={e => setMonthFilter(e.target.value)} style={{ padding: 6 }} />
+
+        <label style={{ marginLeft: 20 }}>Category: </label>
+        <select value={catFilter} onChange={e => setCatFilter(e.target.value)} style={{ padding: 6 }}>
+          <option value="All">All Categories</option>
+          {categories.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+
+      {/* Transaction Table */}
+      <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead style={{ background: '#eee' }}>
+          <tr>
+            <th>Date</th>
+            <th>Title</th>
+            <th>Category</th>
+            <th>Type</th>
+            <th>Amount</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filtered.length === 0 ? <tr><td colSpan="6" style={{ textAlign: 'center' }}>No transactions found.</td></tr> : filtered.map(x => (
+            <tr key={x._id}>
+              <td>{x.date}</td>
+              <td>{x.title}</td>
+              <td>{x.category}</td>
+              <td style={{ color: x.type === 'income' ? 'green' : 'red', fontWeight: 'bold', textTransform: 'capitalize' }}>
+                {x.type}
+              </td>
+              <td>Rs. {x.amount}</td>
+              <td>
+                <button onClick={() => edit(x)} style={{ marginRight: 5, cursor: 'pointer' }}>Edit</button>
+                <button onClick={() => del(x._id)} style={{ color: 'red', cursor: 'pointer' }}>Delete</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Add Income: "Salary", Amount = 50000, Category = "Salary".
+[ ] Add Expense: "Grocery", Amount = 3000, Category = "Food".
+[ ] Add Expense: "Metro Card", Amount = 1000, Category = "Travel".
+[ ] Verify Total Income = Rs. 50000, Total Expense = Rs. 4000, Balance = Rs. 46000.
+[ ] Change Category filter to "Food" -> Only grocery shows, summary calculates for food.
+[ ] Edit or delete an entry -> Summary numbers update immediately.
+
+
+================================================================================
+
+================================================================================
+QUESTION 8: EVENT REGISTRATION PORTAL
+================================================================================
+Goal: Build a registration form (name, email, mobile, event) with JavaScript
+validation. The API must block duplicate registrations by the same email, and
+an admin page must list the registrants.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Client-Side JavaScript Validation checks:
+   - Name is not blank
+   - Email conforms to valid email pattern (/^\S+@\S+\.\S+$/)
+   - Mobile is exactly 10 numeric digits (/^\d{10}$/)
+2. Server-Side Duplicate Check: POST /register searches MongoDB for existing email.
+   If found, it returns HTTP 409 Conflict error.
+3. Admin View: GET /registrations displays the table of all registered participants.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q8
+   cd q8
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q8" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Reg = mongoose.model('Reg', {
+  name: String,
+  email: String,
+  mobile: String,
+  event: String,
+  registeredAt: { type: Date, default: Date.now }
+});
+
+app.post('/register', async (req, res) => {
+  const { email } = req.body;
+  const existing = await Reg.findOne({ email });
+  if (existing) {
+    return res.status(409).json({ error: 'This email is already registered for an event!' });
+  }
+  res.json(await Reg.create(req.body));
+});
+
+app.get('/registrations', async (req, res) => {
+  res.json(await Reg.find().sort({ registeredAt: -1 }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const empty = { name: '', email: '', mobile: '', event: 'Web Dev Hackathon' };
+
+export default function App() {
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [form, setForm] = useState(empty);
+  const [list, setList] = useState([]);
+
+  const load = () => j('/registrations').then(setList);
+  useEffect(() => {
+    if (isAdmin) load();
+  }, [isAdmin]);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const register = async e => {
+    e.preventDefault();
+
+    // 1. Name validation
+    if (!form.name.trim()) return alert('Validation Error: Full Name is required!');
+
+    // 2. Email format validation regex
+    const emailRegex = /^\S+@\S+\.\S+$/;
+    if (!emailRegex.test(form.email.trim())) return alert('Validation Error: Please enter a valid email address!');
+
+    // 3. Mobile 10-digit validation regex
+    const mobileRegex = /^\d{10}$/;
+    if (!mobileRegex.test(form.mobile.trim())) return alert('Validation Error: Mobile number must be exactly 10 digits!');
+
+    const res = await j('/register', 'POST', form);
+    if (res.error) {
+      alert(res.error);
+    } else {
+      alert('Registration successful for ' + form.event + '!');
+      setForm(empty);
+    }
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <h2>Event Registration Portal</h2>
+        <button onClick={() => setIsAdmin(!isAdmin)} style={{ padding: '8px 16px', background: '#3f51b5', color: 'white', border: 'none', cursor: 'pointer' }}>
+          Switch to {isAdmin ? 'Registration Form' : 'Admin Registrant List'}
+        </button>
+      </div>
+
+      {!isAdmin ? (
+        <form onSubmit={register} style={{ background: '#f4f4f4', padding: 20, borderRadius: 8 }}>
+          <h3>Register for Event</h3>
+          <p>Full Name:<br />
+            <input name="name" placeholder="John Doe" value={form.name} onChange={change} style={{ width: '100%', padding: 8 }} />
+          </p>
+          <p>Email Address:<br />
+            <input name="email" placeholder="john@example.com" value={form.email} onChange={change} style={{ width: '100%', padding: 8 }} />
+          </p>
+          <p>Mobile Number (10 digits):<br />
+            <input name="mobile" placeholder="9876543210" value={form.mobile} onChange={change} style={{ width: '100%', padding: 8 }} />
+          </p>
+          <p>Select Event:<br />
+            <select name="event" value={form.event} onChange={change} style={{ width: '100%', padding: 8 }}>
+              <option>Web Dev Hackathon</option>
+              <option>AI / Machine Learning Workshop</option>
+              <option>Cloud Computing Seminar</option>
+            </select>
+          </p>
+          <button style={{ padding: '10px 20px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer', fontSize: 16 }}>
+            Submit Registration
+          </button>
+        </form>
+      ) : (
+        <div>
+          <h3>Admin â€” Registered Participants ({list.length})</h3>
+          <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Mobile</th>
+                <th>Event</th>
+                <th>Registered At</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.length === 0 ? <tr><td colSpan="5" style={{ textAlign: 'center' }}>No registrations yet.</td></tr> : list.map(r => (
+                <tr key={r._id}>
+                  <td>{r.name}</td>
+                  <td>{r.email}</td>
+                  <td>{r.mobile}</td>
+                  <td>{r.event}</td>
+                  <td>{new Date(r.registeredAt).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Test Invalid Mobile: Enter "12345" -> Click Submit -> Alert: "Mobile number must be exactly 10 digits!".
+[ ] Test Invalid Email: Enter "john@" -> Click Submit -> Alert: "Please enter a valid email address!".
+[ ] Register valid details: Name="Aman", Email="aman@gmail.com", Mobile="9876543210" -> Success alert.
+[ ] Try registering with SAME email "aman@gmail.com" again -> Conflict alert: "This email is already registered!".
+[ ] Switch to Admin View -> Verify Aman appears in the participants table.
+
+
+================================================================================
+
+================================================================================
+QUESTION 9: NOTES/BLOG APPLICATION WITH AUTHENTICATION
+================================================================================
+Goal: Implement user signup and login (password hashing with bcryptjs, JWT tokens).
+Only logged-in users can create, edit and delete their own notes, and each user
+sees only their own data.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Signup (POST /signup): Password is encrypted using `bcrypt.hash(password, 10)`
+   before saving to MongoDB.
+2. Login (POST /login): Compares plaintext password with hash using `bcrypt.compare`.
+   If matched, generates a signed JWT token containing the user's ID.
+3. Auth Middleware: Validates the JWT token in the `Authorization: Bearer <token>`
+   header and attaches `req.uid`.
+4. Authorization isolation: All Note CRUD operations filter by `{ user: req.uid }`.
+   User A can never see or modify User B's notes.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q9
+   cd q9
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies (NOTE: install bcryptjs and jsonwebtoken):
+   npm init -y
+   npm install express mongoose cors bcryptjs jsonwebtoken
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q9" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const bcrypt = require('bcryptjs'), jwt = require('jsonwebtoken');
+
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const SECRET = 'jwt_secret_key_123';
+
+const User = mongoose.model('User', {
+  username: { type: String, unique: true },
+  password: String
+});
+
+const Note = mongoose.model('Note', {
+  user: String,
+  title: String,
+  content: String
+});
+
+// Middleware to authenticate JWT token
+const auth = (req, res, next) => {
+  try {
+    const token = (req.headers.authorization || '').split(' ')[1];
+    const decoded = jwt.verify(token, SECRET);
+    req.uid = decoded.id;
+    next();
+  } catch (err) {
+    res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
+  }
+};
+
+app.post('/signup', async (req, res) => {
+  const { username, password } = req.body;
+  if (!username || !password) return res.status(400).json({ error: 'Fill username and password' });
+  const exists = await User.findOne({ username });
+  if (exists) return res.status(400).json({ error: 'Username already taken' });
+
+  const hashedPassword = await bcrypt.hash(password, 10);
+  await User.create({ username, password: hashedPassword });
+  res.json({ message: 'User registered successfully!' });
+});
+
+app.post('/login', async (req, res) => {
+  const { username, password } = req.body;
+  const user = await User.findOne({ username });
+  if (!user || !await bcrypt.compare(password, user.password)) {
+    return res.status(400).json({ error: 'Invalid username or password' });
+  }
+  const token = jwt.sign({ id: String(user._id), username: user.username }, SECRET);
+  res.json({ token, username: user.username });
+});
+
+// Protected routes (User sees only their own notes)
+app.get('/notes', auth, async (req, res) => {
+  res.json(await Note.find({ user: req.uid }));
+});
+
+app.post('/notes', auth, async (req, res) => {
+  res.json(await Note.create({ ...req.body, user: req.uid }));
+});
+
+app.put('/notes/:id', auth, async (req, res) => {
+  res.json(await Note.findOneAndUpdate({ _id: req.params.id, user: req.uid }, req.body, { new: true }));
+});
+
+app.delete('/notes/:id', auth, async (req, res) => {
+  await Note.findOneAndDelete({ _id: req.params.id, user: req.uid });
+  res.json({ ok: 1 });
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: {
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer ' + localStorage.getItem('token')
+  },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [token, setToken] = useState(localStorage.getItem('token'));
+  const [currentUser, setCurrentUser] = useState(localStorage.getItem('username') || '');
+  const [authForm, setAuthForm] = useState({ username: '', password: '' });
+  const [notes, setNotes] = useState([]);
+  const [noteForm, setNoteForm] = useState({ title: '', content: '' });
+  const [editId, setEditId] = useState(null);
+
+  const loadNotes = () => {
+    j('/notes').then(data => {
+      if (Array.isArray(data)) setNotes(data);
+    });
+  };
+
+  useEffect(() => {
+    if (token) loadNotes();
+  }, [token]);
+
+  const handleSignup = async () => {
+    const res = await j('/signup', 'POST', authForm);
+    alert(res.error || res.message + ' You can now log in.');
+  };
+
+  const handleLogin = async () => {
+    const res = await j('/login', 'POST', authForm);
+    if (res.error) return alert(res.error);
+    localStorage.setItem('token', res.token);
+    localStorage.setItem('username', res.username);
+    setToken(res.token);
+    setCurrentUser(res.username);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('username');
+    setToken(null);
+    setCurrentUser('');
+    setNotes([]);
+  };
+
+  const saveNote = async e => {
+    e.preventDefault();
+    if (editId) {
+      await j('/notes/' + editId, 'PUT', noteForm);
+    } else {
+      await j('/notes', 'POST', noteForm);
+    }
+    setNoteForm({ title: '', content: '' });
+    setEditId(null);
+    loadNotes();
+  };
+
+  const deleteNote = async id => {
+    if (window.confirm('Delete note?')) {
+      await j('/notes/' + id, 'DELETE');
+      loadNotes();
+    }
+  };
+
+  if (!token) {
+    return (
+      <div style={{ padding: 30, maxWidth: 400, margin: '50px auto', border: '1px solid #ccc', borderRadius: 8, fontFamily: 'Arial, sans-serif' }}>
+        <h2>Notes App â€” Login / Signup</h2>
+        <p>Username:<br />
+          <input
+            placeholder="Username"
+            value={authForm.username}
+            onChange={e => setAuthForm({ ...authForm, username: e.target.value })}
+            style={{ width: '100%', padding: 8, boxSizing: 'border-box', marginBottom: 10 }}
+          />
+        </p>
+        <p>Password:<br />
+          <input
+            type="password"
+            placeholder="Password"
+            value={authForm.password}
+            onChange={e => setAuthForm({ ...authForm, password: e.target.value })}
+            style={{ width: '100%', padding: 8, boxSizing: 'border-box', marginBottom: 15 }}
+          />
+        </p>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button onClick={handleLogin} style={{ flex: 1, padding: 10, background: '#2196f3', color: 'white', border: 'none', cursor: 'pointer' }}>
+            Login
+          </button>
+          <button onClick={handleSignup} style={{ flex: 1, padding: 10, background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+            Signup
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 800, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #ddd', paddingBottom: 10, marginBottom: 20 }}>
+        <h2>Welcome, {currentUser}!</h2>
+        <button onClick={handleLogout} style={{ padding: '8px 16px', background: '#f44336', color: 'white', border: 'none', cursor: 'pointer' }}>
+          Logout
+        </button>
+      </div>
+
+      <form onSubmit={saveNote} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <h4>{editId ? 'Edit Note' : 'Create New Note'}</h4>
+        <input
+          placeholder="Note Title"
+          value={noteForm.title}
+          onChange={e => setNoteForm({ ...noteForm, title: e.target.value })}
+          required
+          style={{ width: '100%', padding: 8, boxSizing: 'border-box', marginBottom: 10 }}
+        />
+        <textarea
+          placeholder="Note Content"
+          value={noteForm.content}
+          onChange={e => setNoteForm({ ...noteForm, content: e.target.value })}
+          required
+          style={{ width: '100%', padding: 8, boxSizing: 'border-box', minHeight: 70, marginBottom: 10 }}
+        />
+        <button style={{ padding: '8px 16px', background: editId ? '#ff9800' : '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+          {editId ? 'Update Note' : 'Add Note'}
+        </button>
+        {editId && (
+          <button type="button" onClick={() => { setNoteForm({ title: '', content: '' }); setEditId(null); }} style={{ marginLeft: 10, padding: '8px 16px', cursor: 'pointer' }}>
+            Cancel
+          </button>
+        )}
+      </form>
+
+      <h3>My Notes ({notes.length})</h3>
+      {notes.length === 0 ? <p>No notes created yet.</p> : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 15 }}>
+          {notes.map(n => (
+            <div key={n._id} style={{ border: '1px solid #ccc', borderRadius: 8, padding: 15, background: '#fff' }}>
+              <h4 style={{ margin: '0 0 8px 0' }}>{n.title}</h4>
+              <p style={{ margin: '0 0 12px 0', color: '#555', whiteSpace: 'pre-wrap' }}>{n.content}</p>
+              <button onClick={() => { setNoteForm({ title: n.title, content: n.content }); setEditId(n._id); }} style={{ marginRight: 8, cursor: 'pointer' }}>
+                Edit
+              </button>
+              <button onClick={() => deleteNote(n._id)} style={{ color: 'red', cursor: 'pointer' }}>
+                Delete
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Sign up User1 ("alice" / "123456") -> Login as Alice.
+[ ] Add Note: "Alice Note 1" -> Shows on dashboard.
+[ ] Click "Logout".
+[ ] Sign up User2 ("bob" / "654321") -> Login as Bob.
+[ ] Verify Bob sees 0 notes (Alice's note is NOT visible!).
+[ ] Add Note: "Bob Note 1" -> Verify Bob sees only his note.
+
+
+================================================================================
+
+================================================================================
+QUESTION 10: HOSTEL ROOM ALLOCATION
+================================================================================
+Goal: Create pages to add rooms (capacity, type) and allocate students to rooms.
+Do not allow allocation beyond the roomâ€™s capacity, and show vacant versus
+occupied rooms.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Room model has: number, capacity, type (AC/Non-AC), and students (array of names).
+2. Capacity constraint: When allocating a student (POST /allocate), the API checks
+   `if (room.students.length >= room.capacity)` and returns HTTP 400 error.
+3. Status calculation:
+   - "Vacant" if 0 students allocated.
+   - "Occupied" if allocated count > 0 but < capacity.
+   - "Full" if allocated count === capacity.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q10
+   cd q10
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q10" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Room = mongoose.model('Room', {
+  number: String,
+  capacity: Number,
+  type: String,
+  students: { type: [String], default: [] }
+});
+
+app.get('/rooms', async (req, res) => res.json(await Room.find()));
+app.post('/rooms', async (req, res) => res.json(await Room.create(req.body)));
+
+app.post('/allocate', async (req, res) => {
+  const { roomId, student } = req.body;
+  const room = await Room.findById(roomId);
+  if (!room) return res.status(404).json({ error: 'Room not found' });
+  if (room.students.length >= room.capacity) {
+    return res.status(400).json({ error: 'Allocation failed: Room ' + room.number + ' is already at full capacity (' + room.capacity + ')!' });
+  }
+  room.students.push(student);
+  await room.save();
+  res.json(room);
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [rooms, setRooms] = useState([]);
+  const [roomForm, setRoomForm] = useState({ number: '', capacity: '', type: 'AC' });
+  const [studentName, setStudentName] = useState('');
+  const [selectedRoomId, setSelectedRoomId] = useState('');
+
+  const load = () => {
+    j('/rooms').then(data => {
+      setRooms(data);
+      if (data.length && !selectedRoomId) setSelectedRoomId(data[0]._id);
+    });
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const addRoom = async e => {
+    e.preventDefault();
+    if (!roomForm.number || !roomForm.capacity) return alert('Enter room number and capacity');
+    await j('/rooms', 'POST', { ...roomForm, capacity: Number(roomForm.capacity) });
+    setRoomForm({ number: '', capacity: '', type: 'AC' });
+    alert('Room added successfully');
+    load();
+  };
+
+  const allocateStudent = async e => {
+    e.preventDefault();
+    if (!studentName.trim()) return alert('Enter student name');
+    if (!selectedRoomId) return alert('Please select a room');
+
+    const res = await j('/allocate', 'POST', { roomId: selectedRoomId, student: studentName.trim() });
+    if (res.error) {
+      alert(res.error);
+    } else {
+      alert('Student allocated successfully!');
+      setStudentName('');
+      load();
+    }
+  };
+
+  const getStatus = r => {
+    if (r.students.length === 0) return { label: 'Vacant', color: 'green' };
+    if (r.students.length >= r.capacity) return { label: 'Full', color: 'red' };
+    return { label: 'Occupied', color: 'orange' };
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Hostel Room Allocation Portal</h2>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 25 }}>
+        {/* Add Room Form */}
+        <form onSubmit={addRoom} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8 }}>
+          <h4>Add New Room</h4>
+          <input
+            placeholder="Room Number (e.g. 101)"
+            value={roomForm.number}
+            onChange={e => setRoomForm({ ...roomForm, number: e.target.value })}
+            required
+            style={{ width: '100%', padding: 8, marginBottom: 8, boxSizing: 'border-box' }}
+          />
+          <input
+            type="number"
+            min="1"
+            placeholder="Capacity (e.g. 2)"
+            value={roomForm.capacity}
+            onChange={e => setRoomForm({ ...roomForm, capacity: e.target.value })}
+            required
+            style={{ width: '100%', padding: 8, marginBottom: 8, boxSizing: 'border-box' }}
+          />
+          <select
+            value={roomForm.type}
+            onChange={e => setRoomForm({ ...roomForm, type: e.target.value })}
+            style={{ width: '100%', padding: 8, marginBottom: 12 }}
+          >
+            <option>AC</option>
+            <option>Non-AC</option>
+          </select>
+          <button style={{ width: '100%', padding: 10, background: '#2196f3', color: 'white', border: 'none', cursor: 'pointer' }}>
+            Add Room
+          </button>
+        </form>
+
+        {/* Allocate Student Form */}
+        <form onSubmit={allocateStudent} style={{ background: '#e3f2fd', padding: 15, borderRadius: 8 }}>
+          <h4>Allocate Student to Room</h4>
+          <input
+            placeholder="Student Name"
+            value={studentName}
+            onChange={e => setStudentName(e.target.value)}
+            style={{ width: '100%', padding: 8, marginBottom: 8, boxSizing: 'border-box' }}
+          />
+          <label>Select Room:</label>
+          <select
+            value={selectedRoomId}
+            onChange={e => setSelectedRoomId(e.target.value)}
+            style={{ width: '100%', padding: 8, marginBottom: 12, marginTop: 4 }}
+          >
+            {rooms.map(r => (
+              <option key={r._id} value={r._id}>
+                Room {r.number} ({r.type}) â€” {r.students.length}/{r.capacity} allocated
+              </option>
+            ))}
+          </select>
+          <button style={{ width: '100%', padding: 10, background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+            Allocate Student
+          </button>
+        </form>
+      </div>
+
+      {/* Rooms Table */}
+      <h3>Hostel Rooms Overview ({rooms.length})</h3>
+      <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead style={{ background: '#eee' }}>
+          <tr>
+            <th>Room No</th>
+            <th>Type</th>
+            <th>Occupancy</th>
+            <th>Status</th>
+            <th>Allocated Students</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rooms.length === 0 ? <tr><td colSpan="5" style={{ textAlign: 'center' }}>No rooms added yet.</td></tr> : rooms.map(r => {
+            const st = getStatus(r);
+            return (
+              <tr key={r._id}>
+                <td><b>{r.number}</b></td>
+                <td>{r.type}</td>
+                <td>{r.students.length} / {r.capacity}</td>
+                <td style={{ color: st.color, fontWeight: 'bold' }}>{st.label}</td>
+                <td>{r.students.length > 0 ? r.students.join(', ') : <span style={{ color: '#888' }}>None</span>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Add Room 101 with Capacity = 2 (AC).
+[ ] Allocate Student "Rohan" to Room 101 -> Occupancy becomes 1/2, status becomes "Occupied".
+[ ] Allocate Student "Sneha" to Room 101 -> Occupancy becomes 2/2, status becomes "Full".
+[ ] Try to allocate a 3rd student "Aditya" to Room 101 -> Error alert: "Room 101 is already at full capacity!".
+
+
+================================================================================
+
+================================================================================
+QUESTION 11: JOB PORTAL
+================================================================================
+Goal: Build pages where recruiters post jobs and students view and apply for
+them. Include a job search by title or location, and store each application
+with the studentâ€™s details in the database.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Two Roles: Recruiter and Student (toggleable via dropdown or buttons).
+2. Recruiter: Posts job openings (title, company, location, description) and views
+   all student applications.
+3. Student: Searches jobs by title OR location using a regex query ($or: [{title: re}, {location: re}]),
+   fills personal details (name, email, skills), and submits an application stored
+   in the Application collection.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q11
+   cd q11
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q11" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Job = mongoose.model('Job', {
+  title: String,
+  company: String,
+  location: String,
+  description: String
+});
+
+const Application = mongoose.model('Application', {
+  jobId: String,
+  jobTitle: String,
+  company: String,
+  name: String,
+  email: String,
+  skills: String,
+  appliedAt: { type: Date, default: Date.now }
+});
+
+app.post('/jobs', async (req, res) => res.json(await Job.create(req.body)));
+
+app.get('/jobs', async (req, res) => {
+  const s = req.query.search || '';
+  const re = new RegExp(s, 'i');
+  res.json(await Job.find({ $or: [{ title: re }, { location: re }] }));
+});
+
+app.post('/apply', async (req, res) => res.json(await Application.create(req.body)));
+
+app.get('/applications', async (req, res) => res.json(await Application.find().sort({ appliedAt: -1 })));
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [role, setRole] = useState('Student');
+  const [jobs, setJobs] = useState([]);
+  const [apps, setApps] = useState([]);
+  const [search, setSearch] = useState('');
+  const [jobForm, setJobForm] = useState({ title: '', company: '', location: '', description: '' });
+  const [studentForm, setStudentForm] = useState({ name: '', email: '', skills: '' });
+
+  const loadJobs = () => j('/jobs?search=' + encodeURIComponent(search)).then(setJobs);
+  const loadApps = () => j('/applications').then(setApps);
+
+  useEffect(() => {
+    loadJobs();
+    if (role === 'Recruiter') loadApps();
+  }, [role, search]);
+
+  const postJob = async e => {
+    e.preventDefault();
+    await j('/jobs', 'POST', jobForm);
+    alert('Job posted successfully!');
+    setJobForm({ title: '', company: '', location: '', description: '' });
+    loadJobs();
+  };
+
+  const applyJob = async job => {
+    if (!studentForm.name.trim() || !studentForm.email.trim()) {
+      return alert('Please enter your Name and Email in the Student Profile above before applying!');
+    }
+    await j('/apply', 'POST', {
+      jobId: job._id,
+      jobTitle: job.title,
+      company: job.company,
+      name: studentForm.name,
+      email: studentForm.email,
+      skills: studentForm.skills
+    });
+    alert('Application submitted successfully for ' + job.title + ' at ' + job.company + '!');
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #ddd', paddingBottom: 10, marginBottom: 20 }}>
+        <h2>Job Recruitment Portal</h2>
+        <div>
+          <b>Current Role: </b>
+          <select value={role} onChange={e => setRole(e.target.value)} style={{ padding: 6, fontWeight: 'bold' }}>
+            <option>Student</option>
+            <option>Recruiter</option>
+          </select>
+        </div>
+      </div>
+
+      {role === 'Recruiter' ? (
+        <div>
+          <form onSubmit={postJob} style={{ background: '#f4f4f4', padding: 20, borderRadius: 8, marginBottom: 25 }}>
+            <h3>Post a New Job Opening</h3>
+            <p>Job Title:<br /><input value={jobForm.title} onChange={e => setJobForm({ ...jobForm, title: e.target.value })} required style={{ width: '100%', padding: 8 }} /></p>
+            <p>Company Name:<br /><input value={jobForm.company} onChange={e => setJobForm({ ...jobForm, company: e.target.value })} required style={{ width: '100%', padding: 8 }} /></p>
+            <p>Location:<br /><input value={jobForm.location} onChange={e => setJobForm({ ...jobForm, location: e.target.value })} required style={{ width: '100%', padding: 8 }} /></p>
+            <p>Job Description:<br /><textarea value={jobForm.description} onChange={e => setJobForm({ ...jobForm, description: e.target.value })} required style={{ width: '100%', padding: 8 }} /></p>
+            <button style={{ padding: '10px 20px', background: '#2196f3', color: 'white', border: 'none', cursor: 'pointer' }}>Post Job</button>
+          </form>
+
+          <h3>Received Applications ({apps.length})</h3>
+          <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Job Title</th>
+                <th>Company</th>
+                <th>Applicant Name</th>
+                <th>Email</th>
+                <th>Skills</th>
+                <th>Applied Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {apps.length === 0 ? <tr><td colSpan="6" style={{ textAlign: 'center' }}>No applications received yet.</td></tr> : apps.map(a => (
+                <tr key={a._id}>
+                  <td><b>{a.jobTitle}</b></td>
+                  <td>{a.company}</td>
+                  <td>{a.name}</td>
+                  <td>{a.email}</td>
+                  <td>{a.skills}</td>
+                  <td>{new Date(a.appliedAt).toLocaleDateString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div>
+          {/* Student Profile Box */}
+          <div style={{ background: '#e8f5e9', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+            <h4>Your Applicant Profile (Fill once to apply)</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+              <input placeholder="Your Name" value={studentForm.name} onChange={e => setStudentForm({ ...studentForm, name: e.target.value })} style={{ padding: 8 }} />
+              <input placeholder="Your Email" value={studentForm.email} onChange={e => setStudentForm({ ...studentForm, email: e.target.value })} style={{ padding: 8 }} />
+              <input placeholder="Key Skills (e.g. React, Node)" value={studentForm.skills} onChange={e => setStudentForm({ ...studentForm, skills: e.target.value })} style={{ padding: 8 }} />
+            </div>
+          </div>
+
+          {/* Job Search */}
+          <input
+            placeholder="ðŸ” Search jobs by title or location (e.g. 'Developer' or 'Pune')..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            style={{ width: '100%', padding: 10, boxSizing: 'border-box', marginBottom: 20 }}
+          />
+
+          <h3>Available Job Openings ({jobs.length})</h3>
+          {jobs.length === 0 ? <p>No matching jobs found.</p> : (
+            <div style={{ display: 'grid', gap: 15 }}>
+              {jobs.map(j => (
+                <div key={j._id} style={{ border: '1px solid #ccc', borderRadius: 8, padding: 15, background: '#fff' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <h3 style={{ margin: '0 0 5px 0' }}>{j.title}</h3>
+                    <span style={{ background: '#e0f2f1', color: '#00796b', padding: '4px 8px', borderRadius: 4 }}>ðŸ“ {j.location}</span>
+                  </div>
+                  <h4 style={{ margin: '0 0 10px 0', color: '#555' }}>ðŸ¢ {j.company}</h4>
+                  <p style={{ margin: '0 0 15px 0', color: '#666' }}>{j.description}</p>
+                  <button onClick={() => applyJob(j)} style={{ padding: '8px 16px', background: '#4caf50', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+                    Apply Now
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Switch role to "Recruiter" -> Post a job: "Full Stack Engineer", "TCS", "Pune", "MERN Stack skills required".
+[ ] Switch role back to "Student" -> See the job listed.
+[ ] Test search box: Type "Pune" -> TCS job appears. Type "Delhi" -> Disappears.
+[ ] In Student Profile, enter: Name="Rahul Sharma", Email="rahul@gmail.com", Skills="React, Node".
+[ ] Click "Apply Now" -> Alert confirms application.
+[ ] Switch role to "Recruiter" -> Verify Rahul's application appears in the Received Applications table.
+
+
+================================================================================
+
+================================================================================
+QUESTION 12: FOOD ORDERING SYSTEM
+================================================================================
+Goal: Display a menu from the database, let the user build an order with quantity,
+calculate the bill, place the order through an API, and show an order history
+page.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Server seeds default food menu items into MongoDB automatically on startup.
+2. User chooses item quantities via number inputs. React calculates total bill live:
+   `total = sum of (item.price * qty[item._id])`.
+3. "Place Order" calls POST /orders to store the order (items list, total bill, timestamp).
+4. "Order History" page calls GET /orders to list all past orders placed.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q12
+   cd q12
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000 & menu items seeded)
+
+6. Open a SECOND terminal in the "q12" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+
+const Item = mongoose.model('Item', { name: String, price: Number });
+const Order = mongoose.model('Order', {
+  items: Array,
+  total: Number,
+  date: { type: Date, default: Date.now }
+});
+
+mongoose.connect('mongodb://127.0.0.1:27017/examdb').then(async () => {
+  if (!await Item.countDocuments()) {
+    await Item.insertMany([
+      { name: 'Veg Cheese Burger', price: 80 },
+      { name: 'Margherita Pizza', price: 200 },
+      { name: 'Red Sauce Pasta', price: 150 },
+      { name: 'French Fries', price: 70 },
+      { name: 'Cold Coffee / Coke', price: 40 }
+    ]);
+    console.log('Food menu items seeded into MongoDB!');
+  }
+});
+
+app.get('/menu', async (req, res) => res.json(await Item.find()));
+app.post('/orders', async (req, res) => res.json(await Order.create(req.body)));
+app.get('/orders', async (req, res) => res.json(await Order.find().sort({ date: -1 })));
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [menu, setMenu] = useState([]);
+  const [qty, setQty] = useState({});
+  const [orders, setOrders] = useState([]);
+  const [tab, setTab] = useState('menu');
+
+  useEffect(() => {
+    j('/menu').then(setMenu);
+    j('/orders').then(setOrders);
+  }, [tab]);
+
+  const setItemQty = (id, val) => {
+    const q = Math.max(0, Number(val));
+    setQty({ ...qty, [id]: q });
+  };
+
+  const selectedItems = menu.filter(m => qty[m._id] > 0);
+  const total = selectedItems.reduce((sum, m) => sum + (m.price * qty[m._id]), 0);
+
+  const placeOrder = async () => {
+    if (total === 0) return alert('Please select at least 1 item with quantity!');
+    const orderItems = selectedItems.map(m => ({
+      name: m.name,
+      price: m.price,
+      quantity: qty[m._id],
+      subtotal: m.price * qty[m._id]
+    }));
+
+    await j('/orders', 'POST', { items: orderItems, total });
+    alert('Order placed successfully! Total bill: Rs. ' + total);
+    setQty({});
+    setTab('history');
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 850, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #ddd', paddingBottom: 10, marginBottom: 20 }}>
+        <h2>Food Ordering System</h2>
+        <div>
+          <button
+            onClick={() => setTab('menu')}
+            style={{ padding: '8px 16px', background: tab === 'menu' ? '#ff5722' : '#eee', color: tab === 'menu' ? 'white' : '#333', border: 'none', cursor: 'pointer', marginRight: 8 }}
+          >
+            Restaurant Menu
+          </button>
+          <button
+            onClick={() => setTab('history')}
+            style={{ padding: '8px 16px', background: tab === 'history' ? '#ff5722' : '#eee', color: tab === 'history' ? 'white' : '#333', border: 'none', cursor: 'pointer' }}
+          >
+            Order History
+          </button>
+        </div>
+      </div>
+
+      {tab === 'menu' ? (
+        <div>
+          <h3>Select Items & Quantities</h3>
+          <table border="1" cellPadding="10" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 20 }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Item Name</th>
+                <th>Price</th>
+                <th>Quantity</th>
+                <th>Item Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {menu.map(m => {
+                const count = qty[m._id] || 0;
+                return (
+                  <tr key={m._id}>
+                    <td><b>{m.name}</b></td>
+                    <td>Rs. {m.price}</td>
+                    <td>
+                      <button onClick={() => setItemQty(m._id, count - 1)} style={{ padding: '4px 8px', cursor: 'pointer' }}>-</button>
+                      <input
+                        type="number"
+                        min="0"
+                        value={count}
+                        onChange={e => setItemQty(m._id, e.target.value)}
+                        style={{ width: 50, textAlign: 'center', margin: '0 5px', padding: 4 }}
+                      />
+                      <button onClick={() => setItemQty(m._id, count + 1)} style={{ padding: '4px 8px', cursor: 'pointer' }}>+</button>
+                    </td>
+                    <td>Rs. {m.price * count}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          {/* Bill Calculation Box */}
+          <div style={{ background: '#fff3e0', padding: 20, borderRadius: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <h3 style={{ margin: '0 0 5px 0' }}>Total Bill: Rs. {total}</h3>
+              <span style={{ color: '#666' }}>({selectedItems.length} unique items selected)</span>
+            </div>
+            <button
+              onClick={placeOrder}
+              disabled={total === 0}
+              style={{ padding: '12px 24px', background: total > 0 ? '#4caf50' : '#ccc', color: 'white', border: 'none', borderRadius: 4, cursor: total > 0 ? 'pointer' : 'not-allowed', fontSize: 16 }}
+            >
+              Place Order Now
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <h3>Past Order History ({orders.length})</h3>
+          {orders.length === 0 ? <p>No orders placed yet.</p> : (
+            <div style={{ display: 'grid', gap: 15 }}>
+              {orders.map(o => (
+                <div key={o._id} style={{ border: '1px solid #ddd', borderRadius: 8, padding: 15, background: '#fafafa' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                    <b>Order ID: {o._id}</b>
+                    <span style={{ color: '#666' }}>{new Date(o.date).toLocaleString()}</span>
+                  </div>
+                  <ul>
+                    {o.items.map((it, idx) => (
+                      <li key={idx}>
+                        {it.name} Ã— {it.quantity || it.qty} = Rs. {it.subtotal || (it.price * (it.quantity || it.qty))}
+                      </li>
+                    ))}
+                  </ul>
+                  <h4 style={{ margin: 0, color: '#2e7d32' }}>Grand Total Paid: Rs. {o.total}</h4>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Menu loads with Burger, Pizza, Pasta, Fries, Coke.
+[ ] Increase Burger qty to 2 (Rs. 160) and Pizza qty to 1 (Rs. 200).
+[ ] Verify Total Bill calculates live to Rs. 360.
+[ ] Click "Place Order Now" -> Success alert pops up.
+[ ] Switches to "Order History" -> Shows the order with Burger x2, Pizza x1 and Total Rs. 360.
+
+
+================================================================================
+
+================================================================================
+QUESTION 13: INVENTORY MANAGEMENT SYSTEM
+================================================================================
+Goal: Manage products (name, quantity, price, supplier) with full CRUD. Show a
+â€œLow Stockâ€ highlight when the quantity is below a threshold, and add an API
+endpoint that returns the total inventory value.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Product model stores: name, quantity (Number), price (Number), supplier.
+2. Full CRUD endpoints: GET, POST, PUT, DELETE /products.
+3. Special Endpoint: GET /total-value calculates the sum of (quantity * price)
+   across all inventory products and returns `{ totalValue }`.
+4. Low Stock Highlight: Any product with quantity < 5 is visually highlighted
+   with a red badge / pink background.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q13
+   cd q13
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q13" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Product = mongoose.model('Product', {
+  name: String,
+  quantity: Number,
+  price: Number,
+  supplier: String
+});
+
+app.get('/products', async (req, res) => res.json(await Product.find()));
+app.post('/products', async (req, res) => res.json(await Product.create(req.body)));
+app.put('/products/:id', async (req, res) => res.json(await Product.findByIdAndUpdate(req.params.id, req.body, { new: true })));
+app.delete('/products/:id', async (req, res) => { await Product.findByIdAndDelete(req.params.id); res.json({ ok: 1 }); });
+
+// API endpoint returning total inventory value
+app.get('/total-value', async (req, res) => {
+  const all = await Product.find();
+  const totalValue = all.reduce((sum, p) => sum + (p.quantity * p.price), 0);
+  res.json({ totalValue });
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const LOW_STOCK_THRESHOLD = 5;
+const empty = { name: '', quantity: '', price: '', supplier: '' };
+
+export default function App() {
+  const [list, setList] = useState([]);
+  const [form, setForm] = useState(empty);
+  const [editId, setEditId] = useState(null);
+  const [totalValue, setTotalValue] = useState(0);
+
+  const load = () => {
+    j('/products').then(setList);
+    j('/total-value').then(data => setTotalValue(data.totalValue));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const save = async e => {
+    e.preventDefault();
+    const payload = {
+      ...form,
+      quantity: Number(form.quantity),
+      price: Number(form.price)
+    };
+    if (editId) {
+      await j('/products/' + editId, 'PUT', payload);
+    } else {
+      await j('/products', 'POST', payload);
+    }
+    setForm(empty);
+    setEditId(null);
+    load();
+  };
+
+  const del = async id => {
+    if (window.confirm('Delete product?')) {
+      await j('/products/' + id, 'DELETE');
+      load();
+    }
+  };
+
+  const edit = p => {
+    setForm(p);
+    setEditId(p._id);
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Inventory Management System</h2>
+
+      {/* Total Inventory Value Banner */}
+      <div style={{ background: '#e3f2fd', border: '1px solid #90caf9', padding: 15, borderRadius: 8, marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div>
+          <h3 style={{ margin: '0 0 5px 0' }}>Total Inventory Valuation</h3>
+          <span style={{ color: '#555' }}>Computed from GET /total-value API</span>
+        </div>
+        <div style={{ fontSize: 24, fontWeight: 'bold', color: '#1565c0' }}>
+          Rs. {totalValue}
+        </div>
+      </div>
+
+      {/* Product Form */}
+      <form onSubmit={save} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <h4>{editId ? 'Edit Product' : 'Add New Inventory Product'}</h4>
+        <input name="name" placeholder="Product Name" value={form.name} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input type="number" name="quantity" placeholder="Quantity" value={form.quantity} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input type="number" name="price" placeholder="Unit Price (Rs)" value={form.price} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input name="supplier" placeholder="Supplier Name" value={form.supplier} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <button style={{ margin: 5, padding: '8px 16px', background: editId ? '#ff9800' : '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+          {editId ? 'Update Product' : 'Add Product'}
+        </button>
+        {editId && (
+          <button type="button" onClick={() => { setForm(empty); setEditId(null); }} style={{ margin: 5, padding: '8px 16px', cursor: 'pointer' }}>
+            Cancel
+          </button>
+        )}
+      </form>
+
+      {/* Inventory Table */}
+      <h3>Stock Items ({list.length})</h3>
+      <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead style={{ background: '#eee' }}>
+          <tr>
+            <th>Product Name</th>
+            <th>Quantity</th>
+            <th>Unit Price</th>
+            <th>Total Value</th>
+            <th>Supplier</th>
+            <th>Stock Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.length === 0 ? <tr><td colSpan="7" style={{ textAlign: 'center' }}>No products in inventory.</td></tr> : list.map(p => {
+            const isLow = p.quantity < LOW_STOCK_THRESHOLD;
+            return (
+              <tr key={p._id} style={{ background: isLow ? '#ffebee' : 'white' }}>
+                <td><b>{p.name}</b></td>
+                <td>{p.quantity}</td>
+                <td>Rs. {p.price}</td>
+                <td>Rs. {p.quantity * p.price}</td>
+                <td>{p.supplier}</td>
+                <td>
+                  {isLow ? (
+                    <span style={{ color: 'red', fontWeight: 'bold' }}>âš ï¸ Low Stock (&lt; 5)</span>
+                  ) : (
+                    <span style={{ color: 'green', fontWeight: 'bold' }}>In Stock</span>
+                  )}
+                </td>
+                <td>
+                  <button onClick={() => edit(p)} style={{ marginRight: 5, cursor: 'pointer' }}>Edit</button>
+                  <button onClick={() => del(p._id)} style={{ color: 'red', cursor: 'pointer' }}>Delete</button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Add Product: Name="Keyboard", Qty=10, Price=500, Supplier="Dell" -> Shows "In Stock".
+[ ] Add Product: Name="USB Cable", Qty=2, Price=150, Supplier="HP" -> Shows red highlight with "âš ï¸ Low Stock (< 5)".
+[ ] Verify Total Inventory Valuation banner shows: (10*500) + (2*150) = Rs. 5300.
+[ ] Edit Keyboard quantity to 3 -> Keyboard row turns into Low Stock, valuation updates.
+[ ] Delete a product -> Product removed and valuation updates.
+
+
+================================================================================
+
+================================================================================
+QUESTION 14: COMPLAINT/FEEDBACK MANAGEMENT
+================================================================================
+Goal: Create a complaint form with category and priority. Build an admin
+dashboard to update the complaint status (Open, In Progress, Resolved) with
+filters by status.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Complaint model stores: name, title, category (Hostel, Academic, Canteen, Other),
+   priority (Low, Medium, High), status (defaults to "Open"), and submission date.
+2. User submits complaint form via POST /complaints.
+3. Admin dashboard fetches complaints via GET /complaints?status=Open (or All).
+4. Admin changes status directly in a table dropdown, calling PUT /complaints/:id
+   to update status in MongoDB.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q14
+   cd q14
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q14" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Complaint = mongoose.model('Complaint', {
+  name: String,
+  title: String,
+  category: String,
+  priority: String,
+  status: { type: String, default: 'Open' },
+  createdAt: { type: Date, default: Date.now }
+});
+
+app.post('/complaints', async (req, res) => res.json(await Complaint.create(req.body)));
+
+app.get('/complaints', async (req, res) => {
+  const s = req.query.status;
+  res.json(await Complaint.find(s && s !== 'All' ? { status: s } : {}).sort({ createdAt: -1 }));
+});
+
+app.put('/complaints/:id', async (req, res) => {
+  res.json(await Complaint.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const empty = { name: '', title: '', category: 'Hostel', priority: 'Medium' };
+
+export default function App() {
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [form, setForm] = useState(empty);
+  const [list, setList] = useState([]);
+  const [filter, setFilter] = useState('All');
+
+  const load = () => {
+    j('/complaints' + (filter !== 'All' ? '?status=' + filter : '')).then(setList);
+  };
+
+  useEffect(() => {
+    if (isAdmin) load();
+  }, [isAdmin, filter]);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const submitComplaint = async e => {
+    e.preventDefault();
+    await j('/complaints', 'POST', form);
+    alert('Complaint submitted successfully (Status: Open)');
+    setForm(empty);
+  };
+
+  const updateStatus = async (id, status) => {
+    await j('/complaints/' + id, 'PUT', { status });
+    load();
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <h2>Complaint & Feedback Portal</h2>
+        <button onClick={() => setIsAdmin(!isAdmin)} style={{ padding: '8px 16px', background: '#009688', color: 'white', border: 'none', cursor: 'pointer' }}>
+          Switch to {isAdmin ? 'User Form' : 'Admin Dashboard'}
+        </button>
+      </div>
+
+      {!isAdmin ? (
+        <form onSubmit={submitComplaint} style={{ background: '#f4f4f4', padding: 20, borderRadius: 8 }}>
+          <h3>Submit a Complaint / Feedback</h3>
+          <p>Your Name:<br />
+            <input name="name" placeholder="Name" value={form.name} onChange={change} required style={{ width: '100%', padding: 8 }} />
+          </p>
+          <p>Complaint Details / Issue Description:<br />
+            <textarea name="title" placeholder="Describe the issue in detail..." value={form.title} onChange={change} required style={{ width: '100%', padding: 8, minHeight: 80 }} />
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 15 }}>
+            <p>Category:<br />
+              <select name="category" value={form.category} onChange={change} style={{ width: '100%', padding: 8 }}>
+                <option>Hostel</option>
+                <option>Academic</option>
+                <option>Canteen</option>
+                <option>Infrastructure</option>
+                <option>Other</option>
+              </select>
+            </p>
+            <p>Priority Level:<br />
+              <select name="priority" value={form.priority} onChange={change} style={{ width: '100%', padding: 8 }}>
+                <option>Low</option>
+                <option>Medium</option>
+                <option>High</option>
+              </select>
+            </p>
+          </div>
+          <button style={{ padding: '10px 20px', background: '#e91e63', color: 'white', border: 'none', cursor: 'pointer', fontSize: 16 }}>
+            Submit Complaint
+          </button>
+        </form>
+      ) : (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
+            <h3>Admin Dashboard</h3>
+            <div>
+              <label><b>Filter by Status: </b></label>
+              <select value={filter} onChange={e => setFilter(e.target.value)} style={{ padding: 6 }}>
+                <option value="All">All Statuses</option>
+                <option value="Open">Open</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Resolved">Resolved</option>
+              </select>
+            </div>
+          </div>
+
+          <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Complainant</th>
+                <th>Issue</th>
+                <th>Category</th>
+                <th>Priority</th>
+                <th>Current Status</th>
+                <th>Change Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.length === 0 ? <tr><td colSpan="6" style={{ textAlign: 'center' }}>No complaints found.</td></tr> : list.map(c => (
+                <tr key={c._id}>
+                  <td>{c.name}</td>
+                  <td>{c.title}</td>
+                  <td>{c.category}</td>
+                  <td>
+                    <span style={{ color: c.priority === 'High' ? 'red' : c.priority === 'Medium' ? 'orange' : 'green', fontWeight: 'bold' }}>
+                      {c.priority}
+                    </span>
+                  </td>
+                  <td><b>{c.status}</b></td>
+                  <td>
+                    <select
+                      value={c.status}
+                      onChange={e => updateStatus(c._id, e.target.value)}
+                      style={{ padding: 4 }}
+                    >
+                      <option value="Open">Open</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Resolved">Resolved</option>
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Submit Complaint: Name="Raj", Issue="Water supply issue in Room 102", Category="Hostel", Priority="High".
+[ ] Click "Switch to Admin Dashboard" -> See Raj's complaint listed with status "Open".
+[ ] In the dropdown, change status from "Open" to "In Progress".
+[ ] Change status filter dropdown at top to "In Progress" -> Complaint shows.
+[ ] Change status filter dropdown to "Resolved" -> Complaint hides.
+[ ] Change status to "Resolved" -> Shows in Resolved filter.
+
+
+================================================================================
+
+================================================================================
+QUESTION 15: PLACEMENT PORTAL (MINI)
+================================================================================
+Goal: Build a student registration with profile and a company drive listing.
+Students can apply to drives, and an admin can view the applicant list and
+mark students as Selected or Not Selected.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Three Collections / Models:
+   - Student: name, email, branch, cgpa.
+   - Drive: company, role, package.
+   - Application: links student ObjectId and drive ObjectId (ref), status ('Applied', 'Selected', 'Not Selected').
+2. Duplicate Prevention: POST /apply checks if student already applied for that drive.
+3. Admin View:
+   - Adds placement drives (POST /drives).
+   - Views applicants per drive using Mongoose `.populate('student').populate('drive')`.
+   - Marks students as "Selected" or "Not Selected" via PUT /applications/:id.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q15
+   cd q15
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q15" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Student = mongoose.model('Student', {
+  name: String,
+  email: String,
+  branch: String,
+  cgpa: Number
+});
+
+const Drive = mongoose.model('Drive', {
+  company: String,
+  role: String,
+  package: String
+});
+
+const Application = mongoose.model('Application', {
+  student: { type: mongoose.Schema.Types.ObjectId, ref: 'Student' },
+  drive: { type: mongoose.Schema.Types.ObjectId, ref: 'Drive' },
+  status: { type: String, default: 'Applied' }
+});
+
+app.post('/students', async (req, res) => res.json(await Student.create(req.body)));
+app.get('/students', async (req, res) => res.json(await Student.find()));
+
+app.post('/drives', async (req, res) => res.json(await Drive.create(req.body)));
+app.get('/drives', async (req, res) => res.json(await Drive.find()));
+
+app.post('/apply', async (req, res) => {
+  const { student, drive } = req.body;
+  const existing = await Application.findOne({ student, drive });
+  if (existing) {
+    return res.status(409).json({ error: 'You have already applied for this company drive!' });
+  }
+  res.json(await Application.create(req.body));
+});
+
+app.get('/applications', async (req, res) => {
+  res.json(await Application.find().populate('student').populate('drive'));
+});
+
+app.put('/applications/:id', async (req, res) => {
+  res.json(await Application.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [students, setStudents] = useState([]);
+  const [drives, setDrives] = useState([]);
+  const [apps, setApps] = useState([]);
+
+  const [stForm, setStForm] = useState({ name: '', email: '', branch: 'CSE', cgpa: '' });
+  const [driveForm, setDriveForm] = useState({ company: '', role: '', package: '' });
+  const [activeStudentId, setActiveStudentId] = useState('');
+
+  const load = () => {
+    j('/students').then(data => {
+      setStudents(data);
+      if (data.length && !activeStudentId) setActiveStudentId(data[0]._id);
+    });
+    j('/drives').then(setDrives);
+    j('/applications').then(setApps);
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const registerStudent = async e => {
+    e.preventDefault();
+    await j('/students', 'POST', { ...stForm, cgpa: Number(stForm.cgpa) });
+    alert('Student registered successfully!');
+    setStForm({ name: '', email: '', branch: 'CSE', cgpa: '' });
+    load();
+  };
+
+  const addDrive = async e => {
+    e.preventDefault();
+    await j('/drives', 'POST', driveForm);
+    alert('Drive added successfully!');
+    setDriveForm({ company: '', role: '', package: '' });
+    load();
+  };
+
+  const applyDrive = async driveId => {
+    if (!activeStudentId) return alert('Register as a student first!');
+    const res = await j('/apply', 'POST', { student: activeStudentId, drive: driveId });
+    if (res.error) {
+      alert(res.error);
+    } else {
+      alert('Application submitted successfully!');
+      load();
+    }
+  };
+
+  const markStatus = async (id, status) => {
+    await j('/applications/' + id, 'PUT', { status });
+    load();
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 950, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <h2>Campus Placement Portal</h2>
+        <button onClick={() => setIsAdmin(!isAdmin)} style={{ padding: '8px 16px', background: '#303f9f', color: 'white', border: 'none', cursor: 'pointer' }}>
+          Switch to {isAdmin ? 'Student View' : 'Placement Cell (Admin)'}
+        </button>
+      </div>
+
+      {!isAdmin ? (
+        <div>
+          {/* Student Profile Registration */}
+          <form onSubmit={registerStudent} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+            <h4>Step 1: Student Profile Registration</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+              <input placeholder="Name" value={stForm.name} onChange={e => setStForm({ ...stForm, name: e.target.value })} required style={{ padding: 8 }} />
+              <input placeholder="Email" value={stForm.email} onChange={e => setStForm({ ...stForm, email: e.target.value })} required style={{ padding: 8 }} />
+              <select value={stForm.branch} onChange={e => setStForm({ ...stForm, branch: e.target.value })} style={{ padding: 8 }}>
+                <option>CSE</option>
+                <option>IT</option>
+                <option>ECE</option>
+                <option>Mechanical</option>
+              </select>
+              <input type="number" step="0.1" placeholder="CGPA" value={stForm.cgpa} onChange={e => setStForm({ ...stForm, cgpa: e.target.value })} required style={{ padding: 8 }} />
+            </div>
+            <button style={{ marginTop: 10, padding: '8px 16px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+              Register Profile
+            </button>
+          </form>
+
+          {/* Active Student Selector */}
+          <div style={{ background: '#e8eaf6', padding: 12, borderRadius: 8, marginBottom: 20 }}>
+            <b>Step 2: Select Your Registered Profile to Apply: </b>
+            <select value={activeStudentId} onChange={e => setActiveStudentId(e.target.value)} style={{ padding: 6, marginLeft: 10 }}>
+              {students.map(s => <option key={s._id} value={s._id}>{s.name} ({s.branch} - CGPA: {s.cgpa})</option>)}
+            </select>
+          </div>
+
+          {/* Drives Listing */}
+          <h3>Active Company Drives ({drives.length})</h3>
+          {drives.length === 0 ? <p>No placement drives announced yet.</p> : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 15 }}>
+              {drives.map(d => (
+                <div key={d._id} style={{ border: '1px solid #ccc', borderRadius: 8, padding: 15, background: '#fff' }}>
+                  <h3 style={{ margin: '0 0 5px 0' }}>{d.company}</h3>
+                  <p style={{ margin: '4px 0', color: '#555' }}>Role: <b>{d.role}</b></p>
+                  <p style={{ margin: '4px 0', color: '#2e7d32', fontWeight: 'bold' }}>Package: {d.package}</p>
+                  <button onClick={() => applyDrive(d._id)} style={{ marginTop: 10, width: '100%', padding: '8px', background: '#2196f3', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+                    Apply for Drive
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div>
+          {/* Add Drive Form */}
+          <form onSubmit={addDrive} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 25 }}>
+            <h4>Add New Company Drive</h4>
+            <input placeholder="Company Name (e.g. Google)" value={driveForm.company} onChange={e => setDriveForm({ ...driveForm, company: e.target.value })} required style={{ padding: 8, margin: 5 }} />
+            <input placeholder="Role (e.g. SDE-1)" value={driveForm.role} onChange={e => setDriveForm({ ...driveForm, role: e.target.value })} required style={{ padding: 8, margin: 5 }} />
+            <input placeholder="Package (e.g. 12 LPA)" value={driveForm.package} onChange={e => setDriveForm({ ...driveForm, package: e.target.value })} required style={{ padding: 8, margin: 5 }} />
+            <button style={{ padding: '8px 16px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer', margin: 5 }}>
+              Add Drive
+            </button>
+          </form>
+
+          {/* Applications Table */}
+          <h3>Student Applicants Review ({apps.length})</h3>
+          <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Company</th>
+                <th>Candidate Name</th>
+                <th>Email</th>
+                <th>Branch</th>
+                <th>CGPA</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {apps.length === 0 ? <tr><td colSpan="7" style={{ textAlign: 'center' }}>No applications received yet.</td></tr> : apps.map(a => (
+                <tr key={a._id}>
+                  <td><b>{a.drive?.company}</b></td>
+                  <td>{a.student?.name}</td>
+                  <td>{a.student?.email}</td>
+                  <td>{a.student?.branch}</td>
+                  <td>{a.student?.cgpa}</td>
+                  <td style={{ fontWeight: 'bold', color: a.status === 'Selected' ? 'green' : a.status === 'Not Selected' ? 'red' : 'orange' }}>
+                    {a.status}
+                  </td>
+                  <td>
+                    <button onClick={() => markStatus(a._id, 'Selected')} style={{ marginRight: 5, padding: '4px 8px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>Selected</button>
+                    <button onClick={() => markStatus(a._id, 'Not Selected')} style={{ padding: '4px 8px', background: '#f44336', color: 'white', border: 'none', cursor: 'pointer' }}>Not Selected</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Switch to Admin View -> Add Drive: Company="Infosys", Role="Specialist Programmer", Package="9.5 LPA".
+[ ] Switch to Student View -> Register Student: Name="Pooja", Email="pooja@gmail.com", Branch="CSE", CGPA=8.7.
+[ ] Select Pooja in profile dropdown -> Click "Apply for Drive" on Infosys.
+[ ] Try clicking "Apply for Drive" again -> Conflict alert: "You have already applied for this company drive!".
+[ ] Switch to Admin View -> See Pooja listed under Infosys.
+[ ] Click "Selected" button -> Status updates to green "Selected".
+
+
+================================================================================
+
+

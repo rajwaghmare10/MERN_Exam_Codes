@@ -1,0 +1,297 @@
+================================================================================
+QUESTION 9: NOTES/BLOG APPLICATION WITH AUTHENTICATION
+================================================================================
+Goal: Implement user signup and login (password hashing with bcryptjs, JWT tokens).
+Only logged-in users can create, edit and delete their own notes, and each user
+sees only their own data.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Signup (POST /signup): Password is encrypted using `bcrypt.hash(password, 10)`
+   before saving to MongoDB.
+2. Login (POST /login): Compares plaintext password with hash using `bcrypt.compare`.
+   If matched, generates a signed JWT token containing the user's ID.
+3. Auth Middleware: Validates the JWT token in the `Authorization: Bearer <token>`
+   header and attaches `req.uid`.
+4. Authorization isolation: All Note CRUD operations filter by `{ user: req.uid }`.
+   User A can never see or modify User B's notes.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q9
+   cd q9
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies (NOTE: install bcryptjs and jsonwebtoken):
+   npm init -y
+   npm install express mongoose cors bcryptjs jsonwebtoken
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q9" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const bcrypt = require('bcryptjs'), jwt = require('jsonwebtoken');
+
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const SECRET = 'jwt_secret_key_123';
+
+const User = mongoose.model('User', {
+  username: { type: String, unique: true },
+  password: String
+});
+
+const Note = mongoose.model('Note', {
+  user: String,
+  title: String,
+  content: String
+});
+
+// Middleware to authenticate JWT token
+const auth = (req, res, next) => {
+  try {
+    const token = (req.headers.authorization || '').split(' ')[1];
+    const decoded = jwt.verify(token, SECRET);
+    req.uid = decoded.id;
+    next();
+  } catch (err) {
+    res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
+  }
+};
+
+app.post('/signup', async (req, res) => {
+  const { username, password } = req.body;
+  if (!username || !password) return res.status(400).json({ error: 'Fill username and password' });
+  const exists = await User.findOne({ username });
+  if (exists) return res.status(400).json({ error: 'Username already taken' });
+
+  const hashedPassword = await bcrypt.hash(password, 10);
+  await User.create({ username, password: hashedPassword });
+  res.json({ message: 'User registered successfully!' });
+});
+
+app.post('/login', async (req, res) => {
+  const { username, password } = req.body;
+  const user = await User.findOne({ username });
+  if (!user || !await bcrypt.compare(password, user.password)) {
+    return res.status(400).json({ error: 'Invalid username or password' });
+  }
+  const token = jwt.sign({ id: String(user._id), username: user.username }, SECRET);
+  res.json({ token, username: user.username });
+});
+
+// Protected routes (User sees only their own notes)
+app.get('/notes', auth, async (req, res) => {
+  res.json(await Note.find({ user: req.uid }));
+});
+
+app.post('/notes', auth, async (req, res) => {
+  res.json(await Note.create({ ...req.body, user: req.uid }));
+});
+
+app.put('/notes/:id', auth, async (req, res) => {
+  res.json(await Note.findOneAndUpdate({ _id: req.params.id, user: req.uid }, req.body, { new: true }));
+});
+
+app.delete('/notes/:id', auth, async (req, res) => {
+  await Note.findOneAndDelete({ _id: req.params.id, user: req.uid });
+  res.json({ ok: 1 });
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: {
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer ' + localStorage.getItem('token')
+  },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [token, setToken] = useState(localStorage.getItem('token'));
+  const [currentUser, setCurrentUser] = useState(localStorage.getItem('username') || '');
+  const [authForm, setAuthForm] = useState({ username: '', password: '' });
+  const [notes, setNotes] = useState([]);
+  const [noteForm, setNoteForm] = useState({ title: '', content: '' });
+  const [editId, setEditId] = useState(null);
+
+  const loadNotes = () => {
+    j('/notes').then(data => {
+      if (Array.isArray(data)) setNotes(data);
+    });
+  };
+
+  useEffect(() => {
+    if (token) loadNotes();
+  }, [token]);
+
+  const handleSignup = async () => {
+    const res = await j('/signup', 'POST', authForm);
+    alert(res.error || res.message + ' You can now log in.');
+  };
+
+  const handleLogin = async () => {
+    const res = await j('/login', 'POST', authForm);
+    if (res.error) return alert(res.error);
+    localStorage.setItem('token', res.token);
+    localStorage.setItem('username', res.username);
+    setToken(res.token);
+    setCurrentUser(res.username);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('username');
+    setToken(null);
+    setCurrentUser('');
+    setNotes([]);
+  };
+
+  const saveNote = async e => {
+    e.preventDefault();
+    if (editId) {
+      await j('/notes/' + editId, 'PUT', noteForm);
+    } else {
+      await j('/notes', 'POST', noteForm);
+    }
+    setNoteForm({ title: '', content: '' });
+    setEditId(null);
+    loadNotes();
+  };
+
+  const deleteNote = async id => {
+    if (window.confirm('Delete note?')) {
+      await j('/notes/' + id, 'DELETE');
+      loadNotes();
+    }
+  };
+
+  if (!token) {
+    return (
+      <div style={{ padding: 30, maxWidth: 400, margin: '50px auto', border: '1px solid #ccc', borderRadius: 8, fontFamily: 'Arial, sans-serif' }}>
+        <h2>Notes App — Login / Signup</h2>
+        <p>Username:<br />
+          <input
+            placeholder="Username"
+            value={authForm.username}
+            onChange={e => setAuthForm({ ...authForm, username: e.target.value })}
+            style={{ width: '100%', padding: 8, boxSizing: 'border-box', marginBottom: 10 }}
+          />
+        </p>
+        <p>Password:<br />
+          <input
+            type="password"
+            placeholder="Password"
+            value={authForm.password}
+            onChange={e => setAuthForm({ ...authForm, password: e.target.value })}
+            style={{ width: '100%', padding: 8, boxSizing: 'border-box', marginBottom: 15 }}
+          />
+        </p>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button onClick={handleLogin} style={{ flex: 1, padding: 10, background: '#2196f3', color: 'white', border: 'none', cursor: 'pointer' }}>
+            Login
+          </button>
+          <button onClick={handleSignup} style={{ flex: 1, padding: 10, background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+            Signup
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 800, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #ddd', paddingBottom: 10, marginBottom: 20 }}>
+        <h2>Welcome, {currentUser}!</h2>
+        <button onClick={handleLogout} style={{ padding: '8px 16px', background: '#f44336', color: 'white', border: 'none', cursor: 'pointer' }}>
+          Logout
+        </button>
+      </div>
+
+      <form onSubmit={saveNote} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <h4>{editId ? 'Edit Note' : 'Create New Note'}</h4>
+        <input
+          placeholder="Note Title"
+          value={noteForm.title}
+          onChange={e => setNoteForm({ ...noteForm, title: e.target.value })}
+          required
+          style={{ width: '100%', padding: 8, boxSizing: 'border-box', marginBottom: 10 }}
+        />
+        <textarea
+          placeholder="Note Content"
+          value={noteForm.content}
+          onChange={e => setNoteForm({ ...noteForm, content: e.target.value })}
+          required
+          style={{ width: '100%', padding: 8, boxSizing: 'border-box', minHeight: 70, marginBottom: 10 }}
+        />
+        <button style={{ padding: '8px 16px', background: editId ? '#ff9800' : '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+          {editId ? 'Update Note' : 'Add Note'}
+        </button>
+        {editId && (
+          <button type="button" onClick={() => { setNoteForm({ title: '', content: '' }); setEditId(null); }} style={{ marginLeft: 10, padding: '8px 16px', cursor: 'pointer' }}>
+            Cancel
+          </button>
+        )}
+      </form>
+
+      <h3>My Notes ({notes.length})</h3>
+      {notes.length === 0 ? <p>No notes created yet.</p> : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 15 }}>
+          {notes.map(n => (
+            <div key={n._id} style={{ border: '1px solid #ccc', borderRadius: 8, padding: 15, background: '#fff' }}>
+              <h4 style={{ margin: '0 0 8px 0' }}>{n.title}</h4>
+              <p style={{ margin: '0 0 12px 0', color: '#555', whiteSpace: 'pre-wrap' }}>{n.content}</p>
+              <button onClick={() => { setNoteForm({ title: n.title, content: n.content }); setEditId(n._id); }} style={{ marginRight: 8, cursor: 'pointer' }}>
+                Edit
+              </button>
+              <button onClick={() => deleteNote(n._id)} style={{ color: 'red', cursor: 'pointer' }}>
+                Delete
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Sign up User1 ("alice" / "123456") -> Login as Alice.
+[ ] Add Note: "Alice Note 1" -> Shows on dashboard.
+[ ] Click "Logout".
+[ ] Sign up User2 ("bob" / "654321") -> Login as Bob.
+[ ] Verify Bob sees 0 notes (Alice's note is NOT visible!).
+[ ] Add Note: "Bob Note 1" -> Verify Bob sees only his note.

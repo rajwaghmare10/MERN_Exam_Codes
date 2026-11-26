@@ -1,0 +1,239 @@
+================================================================================
+QUESTION 10: HOSTEL ROOM ALLOCATION
+================================================================================
+Goal: Create pages to add rooms (capacity, type) and allocate students to rooms.
+Do not allow allocation beyond the room’s capacity, and show vacant versus
+occupied rooms.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Room model has: number, capacity, type (AC/Non-AC), and students (array of names).
+2. Capacity constraint: When allocating a student (POST /allocate), the API checks
+   `if (room.students.length >= room.capacity)` and returns HTTP 400 error.
+3. Status calculation:
+   - "Vacant" if 0 students allocated.
+   - "Occupied" if allocated count > 0 but < capacity.
+   - "Full" if allocated count === capacity.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q10
+   cd q10
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q10" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Room = mongoose.model('Room', {
+  number: String,
+  capacity: Number,
+  type: String,
+  students: { type: [String], default: [] }
+});
+
+app.get('/rooms', async (req, res) => res.json(await Room.find()));
+app.post('/rooms', async (req, res) => res.json(await Room.create(req.body)));
+
+app.post('/allocate', async (req, res) => {
+  const { roomId, student } = req.body;
+  const room = await Room.findById(roomId);
+  if (!room) return res.status(404).json({ error: 'Room not found' });
+  if (room.students.length >= room.capacity) {
+    return res.status(400).json({ error: 'Allocation failed: Room ' + room.number + ' is already at full capacity (' + room.capacity + ')!' });
+  }
+  room.students.push(student);
+  await room.save();
+  res.json(room);
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [rooms, setRooms] = useState([]);
+  const [roomForm, setRoomForm] = useState({ number: '', capacity: '', type: 'AC' });
+  const [studentName, setStudentName] = useState('');
+  const [selectedRoomId, setSelectedRoomId] = useState('');
+
+  const load = () => {
+    j('/rooms').then(data => {
+      setRooms(data);
+      if (data.length && !selectedRoomId) setSelectedRoomId(data[0]._id);
+    });
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const addRoom = async e => {
+    e.preventDefault();
+    if (!roomForm.number || !roomForm.capacity) return alert('Enter room number and capacity');
+    await j('/rooms', 'POST', { ...roomForm, capacity: Number(roomForm.capacity) });
+    setRoomForm({ number: '', capacity: '', type: 'AC' });
+    alert('Room added successfully');
+    load();
+  };
+
+  const allocateStudent = async e => {
+    e.preventDefault();
+    if (!studentName.trim()) return alert('Enter student name');
+    if (!selectedRoomId) return alert('Please select a room');
+
+    const res = await j('/allocate', 'POST', { roomId: selectedRoomId, student: studentName.trim() });
+    if (res.error) {
+      alert(res.error);
+    } else {
+      alert('Student allocated successfully!');
+      setStudentName('');
+      load();
+    }
+  };
+
+  const getStatus = r => {
+    if (r.students.length === 0) return { label: 'Vacant', color: 'green' };
+    if (r.students.length >= r.capacity) return { label: 'Full', color: 'red' };
+    return { label: 'Occupied', color: 'orange' };
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Hostel Room Allocation Portal</h2>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 25 }}>
+        {/* Add Room Form */}
+        <form onSubmit={addRoom} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8 }}>
+          <h4>Add New Room</h4>
+          <input
+            placeholder="Room Number (e.g. 101)"
+            value={roomForm.number}
+            onChange={e => setRoomForm({ ...roomForm, number: e.target.value })}
+            required
+            style={{ width: '100%', padding: 8, marginBottom: 8, boxSizing: 'border-box' }}
+          />
+          <input
+            type="number"
+            min="1"
+            placeholder="Capacity (e.g. 2)"
+            value={roomForm.capacity}
+            onChange={e => setRoomForm({ ...roomForm, capacity: e.target.value })}
+            required
+            style={{ width: '100%', padding: 8, marginBottom: 8, boxSizing: 'border-box' }}
+          />
+          <select
+            value={roomForm.type}
+            onChange={e => setRoomForm({ ...roomForm, type: e.target.value })}
+            style={{ width: '100%', padding: 8, marginBottom: 12 }}
+          >
+            <option>AC</option>
+            <option>Non-AC</option>
+          </select>
+          <button style={{ width: '100%', padding: 10, background: '#2196f3', color: 'white', border: 'none', cursor: 'pointer' }}>
+            Add Room
+          </button>
+        </form>
+
+        {/* Allocate Student Form */}
+        <form onSubmit={allocateStudent} style={{ background: '#e3f2fd', padding: 15, borderRadius: 8 }}>
+          <h4>Allocate Student to Room</h4>
+          <input
+            placeholder="Student Name"
+            value={studentName}
+            onChange={e => setStudentName(e.target.value)}
+            style={{ width: '100%', padding: 8, marginBottom: 8, boxSizing: 'border-box' }}
+          />
+          <label>Select Room:</label>
+          <select
+            value={selectedRoomId}
+            onChange={e => setSelectedRoomId(e.target.value)}
+            style={{ width: '100%', padding: 8, marginBottom: 12, marginTop: 4 }}
+          >
+            {rooms.map(r => (
+              <option key={r._id} value={r._id}>
+                Room {r.number} ({r.type}) — {r.students.length}/{r.capacity} allocated
+              </option>
+            ))}
+          </select>
+          <button style={{ width: '100%', padding: 10, background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+            Allocate Student
+          </button>
+        </form>
+      </div>
+
+      {/* Rooms Table */}
+      <h3>Hostel Rooms Overview ({rooms.length})</h3>
+      <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead style={{ background: '#eee' }}>
+          <tr>
+            <th>Room No</th>
+            <th>Type</th>
+            <th>Occupancy</th>
+            <th>Status</th>
+            <th>Allocated Students</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rooms.length === 0 ? <tr><td colSpan="5" style={{ textAlign: 'center' }}>No rooms added yet.</td></tr> : rooms.map(r => {
+            const st = getStatus(r);
+            return (
+              <tr key={r._id}>
+                <td><b>{r.number}</b></td>
+                <td>{r.type}</td>
+                <td>{r.students.length} / {r.capacity}</td>
+                <td style={{ color: st.color, fontWeight: 'bold' }}>{st.label}</td>
+                <td>{r.students.length > 0 ? r.students.join(', ') : <span style={{ color: '#888' }}>None</span>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Add Room 101 with Capacity = 2 (AC).
+[ ] Allocate Student "Rohan" to Room 101 -> Occupancy becomes 1/2, status becomes "Occupied".
+[ ] Allocate Student "Sneha" to Room 101 -> Occupancy becomes 2/2, status becomes "Full".
+[ ] Try to allocate a 3rd student "Aditya" to Room 101 -> Error alert: "Room 101 is already at full capacity!".

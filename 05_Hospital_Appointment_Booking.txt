@@ -1,0 +1,170 @@
+================================================================================
+QUESTION 5: HOSPITAL APPOINTMENT BOOKING
+================================================================================
+Goal: Build a booking form (patient, doctor, date, time slot). The API must
+reject double booking of the same doctor slot, and the page must list the
+upcoming appointments.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Double-booking prevention: Express POST /appointments checks if an appointment
+   already exists with the same { doctor, date, slot }. If found, it returns
+   HTTP 409 Conflict error.
+2. Upcoming appointments: GET /appointments queries MongoDB sorted chronologically
+   by date and slot. React displays only today's and future appointments.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q5
+   cd q5
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q5" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Appt = mongoose.model('Appt', {
+  patient: String,
+  doctor: String,
+  date: String,
+  slot: String
+});
+
+app.post('/appointments', async (req, res) => {
+  const { doctor, date, slot } = req.body;
+  const exists = await Appt.findOne({ doctor, date, slot });
+  if (exists) {
+    return res.status(409).json({ error: 'Conflict: ' + doctor + ' is already booked for ' + slot + ' on ' + date + '!' });
+  }
+  res.json(await Appt.create(req.body));
+});
+
+app.get('/appointments', async (req, res) => {
+  res.json(await Appt.find().sort({ date: 1, slot: 1 }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const slots = ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '03:00 PM', '04:00 PM'];
+const todayStr = new Date().toLocaleDateString('en-CA');
+const empty = { patient: '', doctor: 'Dr. Sharma (Cardiology)', date: todayStr, slot: slots[0] };
+
+export default function App() {
+  const [form, setForm] = useState(empty);
+  const [list, setList] = useState([]);
+
+  const load = () => j('/appointments').then(setList);
+  useEffect(() => { load(); }, []);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const book = async e => {
+    e.preventDefault();
+    const res = await j('/appointments', 'POST', form);
+    if (res.error) {
+      alert(res.error);
+    } else {
+      alert('Appointment successfully booked!');
+      setForm({ ...empty, patient: '' });
+      load();
+    }
+  };
+
+  const upcoming = list.filter(a => a.date >= todayStr);
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Hospital Appointment Booking</h2>
+
+      <form onSubmit={book} style={{ background: '#f4f4f4', padding: 20, borderRadius: 8, marginBottom: 20 }}>
+        <h3>Book an Appointment</h3>
+        <p>Patient Name:<br /><input name="patient" placeholder="e.g. John Doe" value={form.patient} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+        <p>Select Doctor:<br />
+          <select name="doctor" value={form.doctor} onChange={change} style={{ width: '100%', padding: 8 }}>
+            <option>Dr. Sharma (Cardiology)</option>
+            <option>Dr. Patil (Neurology)</option>
+            <option>Dr. Khan (Orthopedics)</option>
+          </select>
+        </p>
+        <p>Appointment Date:<br /><input type="date" name="date" min={todayStr} value={form.date} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+        <p>Time Slot:<br />
+          <select name="slot" value={form.slot} onChange={change} style={{ width: '100%', padding: 8 }}>
+            {slots.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </p>
+        <button style={{ padding: '10px 20px', background: '#00897b', color: 'white', border: 'none', cursor: 'pointer' }}>Book Slot</button>
+      </form>
+
+      <h3>Upcoming Appointments ({upcoming.length})</h3>
+      <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead style={{ background: '#e0f2f1' }}>
+          <tr>
+            <th>Date</th>
+            <th>Slot</th>
+            <th>Doctor</th>
+            <th>Patient Name</th>
+          </tr>
+        </thead>
+        <tbody>
+          {upcoming.length === 0 ? <tr><td colSpan="4" style={{ textAlign: 'center' }}>No upcoming appointments.</td></tr> : upcoming.map(a => (
+            <tr key={a._id}>
+              <td>{a.date}</td>
+              <td><b>{a.slot}</b></td>
+              <td>{a.doctor}</td>
+              <td>{a.patient}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Book Patient "Asha" with Dr. Sharma on 10:00 AM -> Success alert and shows in table.
+[ ] Try to book Patient "Vikram" with SAME doctor (Dr. Sharma), SAME date, SAME 10:00 AM slot.
+[ ] Verify Conflict alert pops up: "Dr. Sharma is already booked for 10:00 AM on this date!"
+[ ] Book Vikram with Dr. Patil on 10:00 AM -> Works successfully (different doctor).

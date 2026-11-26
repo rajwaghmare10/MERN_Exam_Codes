@@ -1,0 +1,206 @@
+================================================================================
+QUESTION 3: LIBRARY MANAGEMENT SYSTEM
+================================================================================
+Goal: Build a system where the librarian can add books and issue or return them
+to members. The APIs must prevent issuing a book that is already issued, and the
+page must show the list of currently issued books.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Each Book document has: title, author, and issuedTo (string, default empty).
+2. Issue API (POST /issue/:id): checks if book is already issued; if yes, returns
+   HTTP 400 error. If free, sets issuedTo = member name.
+3. Return API (POST /return/:id): clears the issuedTo field back to empty string.
+4. React frontend displays All Books with Issue/Return buttons, and a dedicated
+   table for "Currently Issued Books".
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q3
+   cd q3
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q3" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Book = mongoose.model('Book', {
+  title: String,
+  author: String,
+  issuedTo: { type: String, default: '' }
+});
+
+app.get('/books', async (req, res) => res.json(await Book.find()));
+app.post('/books', async (req, res) => res.json(await Book.create(req.body)));
+
+app.post('/issue/:id', async (req, res) => {
+  const b = await Book.findById(req.params.id);
+  if (!b) return res.status(404).json({ error: 'Book not found' });
+  if (b.issuedTo) return res.status(400).json({ error: 'Book is already issued to ' + b.issuedTo });
+  b.issuedTo = req.body.member;
+  await b.save();
+  res.json(b);
+});
+
+app.post('/return/:id', async (req, res) => {
+  res.json(await Book.findByIdAndUpdate(req.params.id, { issuedTo: '' }, { new: true }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [books, setBooks] = useState([]);
+  const [title, setTitle] = useState('');
+  const [author, setAuthor] = useState('');
+  const [member, setMember] = useState('');
+
+  const load = () => j('/books').then(setBooks);
+  useEffect(() => { load(); }, []);
+
+  const addBook = async e => {
+    e.preventDefault();
+    if (!title || !author) return alert('Enter title and author');
+    await j('/books', 'POST', { title, author });
+    setTitle('');
+    setAuthor('');
+    load();
+  };
+
+  const issueBook = async id => {
+    if (!member.trim()) return alert('Please enter Member Name in the box above first!');
+    const res = await j('/issue/' + id, 'POST', { member: member.trim() });
+    if (res.error) alert(res.error);
+    else { alert('Book issued to ' + member); setMember(''); }
+    load();
+  };
+
+  const returnBook = async id => {
+    await j('/return/' + id, 'POST');
+    alert('Book returned successfully!');
+    load();
+  };
+
+  const issuedList = books.filter(b => b.issuedTo);
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Library Management System</h2>
+
+      {/* Add Book Form */}
+      <form onSubmit={addBook} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <h4>Add New Book</h4>
+        <input placeholder="Book Title" value={title} onChange={e => setTitle(e.target.value)} required style={{ padding: 8, marginRight: 8 }} />
+        <input placeholder="Author" value={author} onChange={e => setAuthor(e.target.value)} required style={{ padding: 8, marginRight: 8 }} />
+        <button style={{ padding: '8px 16px', background: '#2196f3', color: 'white', border: 'none', cursor: 'pointer' }}>Add Book</button>
+      </form>
+
+      {/* Member Input for Issuing */}
+      <div style={{ background: '#e3f2fd', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <b>Issue to Member: </b>
+        <input
+          placeholder="Enter Member Name..."
+          value={member}
+          onChange={e => setMember(e.target.value)}
+          style={{ padding: 8, width: 250, marginRight: 10 }}
+        />
+        <span style={{ fontSize: 13, color: '#555' }}>(Type name here, then click "Issue" on any available book)</span>
+      </div>
+
+      {/* All Books Table */}
+      <h3>All Books Catalogue</h3>
+      <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 30 }}>
+        <thead style={{ background: '#eee' }}>
+          <tr>
+            <th>Title</th>
+            <th>Author</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {books.length === 0 ? <tr><td colSpan="4" style={{ textAlign: 'center' }}>No books added yet.</td></tr> : books.map(b => (
+            <tr key={b._id}>
+              <td>{b.title}</td>
+              <td>{b.author}</td>
+              <td style={{ color: b.issuedTo ? 'red' : 'green', fontWeight: 'bold' }}>
+                {b.issuedTo ? 'Issued to: ' + b.issuedTo : 'Available'}
+              </td>
+              <td>
+                {b.issuedTo ? (
+                  <button onClick={() => returnBook(b._id)} style={{ padding: '4px 10px', background: '#ff9800', color: 'white', border: 'none', cursor: 'pointer' }}>Return</button>
+                ) : (
+                  <button onClick={() => issueBook(b._id)} style={{ padding: '4px 10px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>Issue</button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {/* Currently Issued Books */}
+      <h3>Currently Issued Books ({issuedList.length})</h3>
+      {issuedList.length === 0 ? <p>No books are currently issued.</p> : (
+        <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead style={{ background: '#ffebee' }}>
+            <tr><th>Book Title</th><th>Author</th><th>Issued To</th></tr>
+          </thead>
+          <tbody>
+            {issuedList.map(b => (
+              <tr key={b._id}><td>{b.title}</td><td>{b.author}</td><td><b>{b.issuedTo}</b></td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Add 2 books: "Computer Networks" by Tanenbaum, "Operating Systems" by Galvin.
+[ ] Type member name "Rahul" -> Click "Issue" on "Computer Networks".
+[ ] Verify status changes to "Issued to: Rahul" and it appears in "Currently Issued Books".
+[ ] Verify the button changes from "Issue" to "Return".
+[ ] Click "Return" -> Status becomes "Available" and it disappears from "Currently Issued".

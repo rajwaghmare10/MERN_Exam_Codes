@@ -1,0 +1,227 @@
+================================================================================
+QUESTION 14: COMPLAINT/FEEDBACK MANAGEMENT
+================================================================================
+Goal: Create a complaint form with category and priority. Build an admin
+dashboard to update the complaint status (Open, In Progress, Resolved) with
+filters by status.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Complaint model stores: name, title, category (Hostel, Academic, Canteen, Other),
+   priority (Low, Medium, High), status (defaults to "Open"), and submission date.
+2. User submits complaint form via POST /complaints.
+3. Admin dashboard fetches complaints via GET /complaints?status=Open (or All).
+4. Admin changes status directly in a table dropdown, calling PUT /complaints/:id
+   to update status in MongoDB.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q14
+   cd q14
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q14" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Complaint = mongoose.model('Complaint', {
+  name: String,
+  title: String,
+  category: String,
+  priority: String,
+  status: { type: String, default: 'Open' },
+  createdAt: { type: Date, default: Date.now }
+});
+
+app.post('/complaints', async (req, res) => res.json(await Complaint.create(req.body)));
+
+app.get('/complaints', async (req, res) => {
+  const s = req.query.status;
+  res.json(await Complaint.find(s && s !== 'All' ? { status: s } : {}).sort({ createdAt: -1 }));
+});
+
+app.put('/complaints/:id', async (req, res) => {
+  res.json(await Complaint.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const empty = { name: '', title: '', category: 'Hostel', priority: 'Medium' };
+
+export default function App() {
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [form, setForm] = useState(empty);
+  const [list, setList] = useState([]);
+  const [filter, setFilter] = useState('All');
+
+  const load = () => {
+    j('/complaints' + (filter !== 'All' ? '?status=' + filter : '')).then(setList);
+  };
+
+  useEffect(() => {
+    if (isAdmin) load();
+  }, [isAdmin, filter]);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const submitComplaint = async e => {
+    e.preventDefault();
+    await j('/complaints', 'POST', form);
+    alert('Complaint submitted successfully (Status: Open)');
+    setForm(empty);
+  };
+
+  const updateStatus = async (id, status) => {
+    await j('/complaints/' + id, 'PUT', { status });
+    load();
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <h2>Complaint & Feedback Portal</h2>
+        <button onClick={() => setIsAdmin(!isAdmin)} style={{ padding: '8px 16px', background: '#009688', color: 'white', border: 'none', cursor: 'pointer' }}>
+          Switch to {isAdmin ? 'User Form' : 'Admin Dashboard'}
+        </button>
+      </div>
+
+      {!isAdmin ? (
+        <form onSubmit={submitComplaint} style={{ background: '#f4f4f4', padding: 20, borderRadius: 8 }}>
+          <h3>Submit a Complaint / Feedback</h3>
+          <p>Your Name:<br />
+            <input name="name" placeholder="Name" value={form.name} onChange={change} required style={{ width: '100%', padding: 8 }} />
+          </p>
+          <p>Complaint Details / Issue Description:<br />
+            <textarea name="title" placeholder="Describe the issue in detail..." value={form.title} onChange={change} required style={{ width: '100%', padding: 8, minHeight: 80 }} />
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 15 }}>
+            <p>Category:<br />
+              <select name="category" value={form.category} onChange={change} style={{ width: '100%', padding: 8 }}>
+                <option>Hostel</option>
+                <option>Academic</option>
+                <option>Canteen</option>
+                <option>Infrastructure</option>
+                <option>Other</option>
+              </select>
+            </p>
+            <p>Priority Level:<br />
+              <select name="priority" value={form.priority} onChange={change} style={{ width: '100%', padding: 8 }}>
+                <option>Low</option>
+                <option>Medium</option>
+                <option>High</option>
+              </select>
+            </p>
+          </div>
+          <button style={{ padding: '10px 20px', background: '#e91e63', color: 'white', border: 'none', cursor: 'pointer', fontSize: 16 }}>
+            Submit Complaint
+          </button>
+        </form>
+      ) : (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
+            <h3>Admin Dashboard</h3>
+            <div>
+              <label><b>Filter by Status: </b></label>
+              <select value={filter} onChange={e => setFilter(e.target.value)} style={{ padding: 6 }}>
+                <option value="All">All Statuses</option>
+                <option value="Open">Open</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Resolved">Resolved</option>
+              </select>
+            </div>
+          </div>
+
+          <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Complainant</th>
+                <th>Issue</th>
+                <th>Category</th>
+                <th>Priority</th>
+                <th>Current Status</th>
+                <th>Change Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.length === 0 ? <tr><td colSpan="6" style={{ textAlign: 'center' }}>No complaints found.</td></tr> : list.map(c => (
+                <tr key={c._id}>
+                  <td>{c.name}</td>
+                  <td>{c.title}</td>
+                  <td>{c.category}</td>
+                  <td>
+                    <span style={{ color: c.priority === 'High' ? 'red' : c.priority === 'Medium' ? 'orange' : 'green', fontWeight: 'bold' }}>
+                      {c.priority}
+                    </span>
+                  </td>
+                  <td><b>{c.status}</b></td>
+                  <td>
+                    <select
+                      value={c.status}
+                      onChange={e => updateStatus(c._id, e.target.value)}
+                      style={{ padding: 4 }}
+                    >
+                      <option value="Open">Open</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Resolved">Resolved</option>
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Submit Complaint: Name="Raj", Issue="Water supply issue in Room 102", Category="Hostel", Priority="High".
+[ ] Click "Switch to Admin Dashboard" -> See Raj's complaint listed with status "Open".
+[ ] In the dropdown, change status from "Open" to "In Progress".
+[ ] Change status filter dropdown at top to "In Progress" -> Complaint shows.
+[ ] Change status filter dropdown to "Resolved" -> Complaint hides.
+[ ] Change status to "Resolved" -> Shows in Resolved filter.

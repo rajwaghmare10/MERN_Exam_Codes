@@ -1,0 +1,173 @@
+================================================================================
+QUESTION 2: ONLINE BOOKSTORE
+================================================================================
+Goal: Create a catalogue page showing books from the database with category
+filters and an “Add to Cart” feature. Add REST APIs to list books and to store
+the cart or order.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Server automatically populates sample books in MongoDB on first startup.
+2. GET /books?category=Programming returns books filtered by category.
+3. React holds the cart in state as an array of items, calculating the total price.
+4. "Place Order" calls POST /orders to persist the order (items + total) in MongoDB.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q2
+   cd q2
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000 & sample books seeded automatically)
+
+6. Open a SECOND terminal in the "q2" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+
+const Book = mongoose.model('Book', { title: String, author: String, category: String, price: Number });
+const Order = mongoose.model('Order', { items: Array, total: Number, date: { type: Date, default: Date.now } });
+
+mongoose.connect('mongodb://127.0.0.1:27017/examdb').then(async () => {
+  if (!await Book.countDocuments()) {
+    await Book.insertMany([
+      { title: 'Clean Code', author: 'Robert Martin', category: 'Programming', price: 450 },
+      { title: 'JavaScript Good Parts', author: 'Douglas Crockford', category: 'Programming', price: 300 },
+      { title: 'Wings of Fire', author: 'A.P.J. Kalam', category: 'Biography', price: 250 },
+      { title: 'Steve Jobs', author: 'Walter Isaacson', category: 'Biography', price: 400 },
+      { title: 'Harry Potter', author: 'J.K. Rowling', category: 'Fiction', price: 500 },
+      { title: 'The Alchemist', author: 'Paulo Coelho', category: 'Fiction', price: 200 }
+    ]);
+    console.log('Sample books seeded!');
+  }
+});
+
+app.get('/books', async (req, res) => {
+  const cat = req.query.category;
+  res.json(await Book.find(cat && cat !== 'All' ? { category: cat } : {}));
+});
+app.post('/books', async (req, res) => res.json(await Book.create(req.body)));
+app.post('/orders', async (req, res) => res.json(await Order.create(req.body)));
+app.get('/orders', async (req, res) => res.json(await Order.find()));
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [books, setBooks] = useState([]);
+  const [cat, setCat] = useState('All');
+  const [cart, setCart] = useState([]);
+
+  useEffect(() => {
+    j('/books' + (cat !== 'All' ? '?category=' + encodeURIComponent(cat) : '')).then(setBooks);
+  }, [cat]);
+
+  const cats = ['All', 'Programming', 'Biography', 'Fiction'];
+
+  const addToCart = b => setCart([...cart, b]);
+  const removeFromCart = index => setCart(cart.filter((_, i) => i !== index));
+
+  const total = cart.reduce((sum, item) => sum + item.price, 0);
+
+  const placeOrder = async () => {
+    if (cart.length === 0) return alert('Cart is empty!');
+    await j('/orders', 'POST', {
+      items: cart.map(b => ({ title: b.title, price: b.price })),
+      total
+    });
+    alert('Order placed successfully! Total: Rs.' + total);
+    setCart([]);
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Online Bookstore</h2>
+
+      <div style={{ marginBottom: 20 }}>
+        <label><b>Filter by Category: </b></label>
+        <select value={cat} onChange={e => setCat(e.target.value)} style={{ padding: 6 }}>
+          {cats.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 15, marginBottom: 30 }}>
+        {books.map(b => (
+          <div key={b._id} style={{ border: '1px solid #ccc', borderRadius: 8, padding: 15, background: '#fafafa' }}>
+            <h4 style={{ margin: '0 0 8px 0' }}>{b.title}</h4>
+            <p style={{ margin: '4px 0', color: '#555', fontSize: 14 }}>Author: {b.author}</p>
+            <p style={{ margin: '4px 0', color: '#888', fontSize: 13 }}>Category: {b.category}</p>
+            <p style={{ margin: '8px 0', fontWeight: 'bold', color: '#2e7d32' }}>Rs. {b.price}</p>
+            <button onClick={() => addToCart(b)} style={{ width: '100%', padding: '6px 12px', background: '#1976d2', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+              Add to Cart
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ border: '2px solid #333', borderRadius: 8, padding: 15, background: '#fff' }}>
+        <h3>Shopping Cart ({cart.length} items)</h3>
+        {cart.length === 0 ? <p>Your cart is empty.</p> : (
+          <div>
+            <ul>
+              {cart.map((item, idx) => (
+                <li key={idx} style={{ marginBottom: 5 }}>
+                  {item.title} — Rs. {item.price}{' '}
+                  <button onClick={() => removeFromCart(idx)} style={{ color: 'red', marginLeft: 10, cursor: 'pointer' }}>Remove</button>
+                </li>
+              ))}
+            </ul>
+            <h4>Total Amount: Rs. {total}</h4>
+            <button onClick={placeOrder} style={{ padding: '10px 20px', background: '#388e3c', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 16 }}>
+              Place Order
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Open page -> Verify sample books show in cards.
+[ ] Change Category filter dropdown -> Books filter by selected category.
+[ ] Click "Add to Cart" on multiple books -> Verify cart count and total increase.
+[ ] Click "Remove" next to an item in cart -> Total decreases.
+[ ] Click "Place Order" -> Alert shows order placed, cart resets to 0 items.

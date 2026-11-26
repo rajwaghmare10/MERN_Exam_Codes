@@ -1,0 +1,190 @@
+================================================================================
+QUESTION 4: EMPLOYEE LEAVE MANAGEMENT
+================================================================================
+Goal: Create a form for employees to apply for leave (dates, reason, type) with
+date validation. Include an admin view to approve or reject requests, and store
+the status in the database.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Employees apply for leave with Name, Type (Sick/Casual/Paid), From Date, To Date,
+   and Reason. Status defaults to "Pending".
+2. Date validation (To Date must not be earlier than From Date) is checked on BOTH
+   the client form and the Express POST /leaves route (returns 400 if invalid).
+3. The Admin View displays all applications and lets the admin click "Approve"
+   or "Reject", updating status via PUT /leaves/:id in MongoDB.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q4
+   cd q4
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q4" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Leave = mongoose.model('Leave', {
+  name: String,
+  type: String,
+  from: String,
+  to: String,
+  reason: String,
+  status: { type: String, default: 'Pending' }
+});
+
+app.get('/leaves', async (req, res) => res.json(await Leave.find()));
+app.post('/leaves', async (req, res) => {
+  if (req.body.to < req.body.from) {
+    return res.status(400).json({ error: 'To Date cannot be earlier than From Date' });
+  }
+  res.json(await Leave.create(req.body));
+});
+app.put('/leaves/:id', async (req, res) => {
+  res.json(await Leave.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true }));
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const empty = { name: '', type: 'Sick Leave', from: '', to: '', reason: '' };
+
+export default function App() {
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [form, setForm] = useState(empty);
+  const [list, setList] = useState([]);
+
+  const load = () => j('/leaves').then(setList);
+  useEffect(() => { load(); }, []);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const applyLeave = async e => {
+    e.preventDefault();
+    if (form.to < form.from) return alert('Validation Error: "To Date" cannot be earlier than "From Date"!');
+    const res = await j('/leaves', 'POST', form);
+    if (res.error) return alert(res.error);
+    alert('Leave applied successfully (Status: Pending)');
+    setForm(empty);
+    load();
+  };
+
+  const updateStatus = async (id, status) => {
+    await j('/leaves/' + id, 'PUT', { status });
+    load();
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <h2>Employee Leave Management</h2>
+        <button onClick={() => setIsAdmin(!isAdmin)} style={{ padding: '8px 16px', background: '#673ab7', color: 'white', border: 'none', cursor: 'pointer' }}>
+          Switch to {isAdmin ? 'Employee Form' : 'Admin View'}
+        </button>
+      </div>
+
+      {!isAdmin ? (
+        <form onSubmit={applyLeave} style={{ background: '#f4f4f4', padding: 20, borderRadius: 8 }}>
+          <h3>Apply for Leave</h3>
+          <p>Employee Name:<br /><input name="name" value={form.name} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+          <p>Leave Type:<br />
+            <select name="type" value={form.type} onChange={change} style={{ width: '100%', padding: 8 }}>
+              <option>Sick Leave</option>
+              <option>Casual Leave</option>
+              <option>Paid Leave</option>
+            </select>
+          </p>
+          <p>From Date:<br /><input type="date" name="from" value={form.from} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+          <p>To Date:<br /><input type="date" name="to" value={form.to} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+          <p>Reason:<br /><textarea name="reason" value={form.reason} onChange={change} required style={{ width: '100%', padding: 8 }} /></p>
+          <button style={{ padding: '10px 20px', background: '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>Submit Application</button>
+        </form>
+      ) : (
+        <div>
+          <h3>Admin — All Leave Requests</h3>
+          <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Employee</th>
+                <th>Type</th>
+                <th>Duration</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.length === 0 ? <tr><td colSpan="6" style={{ textAlign: 'center' }}>No requests.</td></tr> : list.map(l => (
+                <tr key={l._id}>
+                  <td>{l.name}</td>
+                  <td>{l.type}</td>
+                  <td>{l.from} to {l.to}</td>
+                  <td>{l.reason}</td>
+                  <td style={{ fontWeight: 'bold', color: l.status === 'Approved' ? 'green' : l.status === 'Rejected' ? 'red' : 'orange' }}>
+                    {l.status}
+                  </td>
+                  <td>
+                    {l.status === 'Pending' ? (
+                      <>
+                        <button onClick={() => updateStatus(l._id, 'Approved')} style={{ marginRight: 5, background: '#4caf50', color: 'white', border: 'none', padding: '4px 8px', cursor: 'pointer' }}>Approve</button>
+                        <button onClick={() => updateStatus(l._id, 'Rejected')} style={{ background: '#f44336', color: 'white', border: 'none', padding: '4px 8px', cursor: 'pointer' }}>Reject</button>
+                      </>
+                    ) : 'Completed'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Test date validation: Pick From = 2026-12-10, To = 2026-12-05 -> Click Submit -> Alert blocks it.
+[ ] Pick valid dates (From = 2026-12-01, To = 2026-12-05) -> Click Submit -> Success alert.
+[ ] Click "Switch to Admin View" -> See the leave request with "Pending" status.
+[ ] Click "Approve" -> Status changes to green "Approved".

@@ -1,0 +1,242 @@
+================================================================================
+QUESTION 6: ONLINE QUIZ APPLICATION
+================================================================================
+Goal: Fetch 10 MCQs from the database, show them one at a time with a timer,
+calculate the score on submission through an API, and save each attempt in a
+results collection or table.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Server automatically inserts 10 sample MCQs into MongoDB on startup.
+2. GET /questions fetches 10 questions hiding the correct answer (-answer projection)
+   for cheating prevention.
+3. React shows one question at a time with a 30-second countdown timer. When timer
+   hits 0, it auto-advances to the next question.
+4. POST /submit receives user-selected answers, evaluates against database answers,
+   calculates score, and saves the attempt in the Result collection.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q6
+   cd q6
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000 & 10 MCQs seeded)
+
+6. Open a SECOND terminal in the "q6" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+
+const Question = mongoose.model('Question', {
+  q: String,
+  options: [String],
+  answer: Number
+});
+
+const Result = mongoose.model('Result', {
+  name: String,
+  score: Number,
+  total: Number,
+  date: { type: Date, default: Date.now }
+});
+
+mongoose.connect('mongodb://127.0.0.1:27017/examdb').then(async () => {
+  if (!await Question.countDocuments()) {
+    const d = [
+      ['2 + 2 = ?', ['3', '4', '5', '6'], 1],
+      ['Capital of India?', ['Mumbai', 'New Delhi', 'Pune', 'Goa'], 1],
+      ['React is a ___?', ['Library', 'Database', 'Operating System', 'Browser'], 0],
+      ['MongoDB is a ___ database?', ['SQL', 'NoSQL Document', 'Graph', 'Hierarchical'], 1],
+      ['Express.js runs on top of ___?', ['Node.js', 'Java', 'PHP', 'Python'], 0],
+      ['HTML stands for?', ['HyperText Markup Language', 'High Tech Markup', 'Home Tool Multi Language', 'None'], 0],
+      ['JavaScript keyword to declare a constant?', ['var', 'let', 'const', 'constant'], 2],
+      ['Default port of Vite React development server?', ['3000', '5173', '8080', '5000'], 1],
+      ['In MERN stack, M stands for?', ['MySQL', 'MongoDB', 'MariaDB', 'Maven'], 1],
+      ['HTTP method used to create a new resource?', ['GET', 'POST', 'PUT', 'DELETE'], 1]
+    ];
+    await Question.insertMany(d.map(x => ({ q: x[0], options: x[1], answer: x[2] })));
+    console.log('10 Quiz questions seeded into MongoDB!');
+  }
+});
+
+app.get('/questions', async (req, res) => {
+  res.json(await Question.find({}, '-answer').limit(10));
+});
+
+app.post('/submit', async (req, res) => {
+  const { name, answers } = req.body;
+  const questions = await Question.find().limit(10);
+  let score = 0;
+  questions.forEach(q => {
+    if (answers[q._id] === q.answer) score++;
+  });
+  const result = await Result.create({ name, score, total: questions.length });
+  res.json({ score, total: questions.length });
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [qs, setQs] = useState([]);
+  const [idx, setIdx] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [timer, setTimer] = useState(30);
+  const [result, setResult] = useState(null);
+  const [name, setName] = useState('');
+  const [started, setStarted] = useState(false);
+
+  useEffect(() => {
+    j('/questions').then(setQs);
+  }, []);
+
+  const submitQuiz = async () => {
+    const res = await j('/submit', 'POST', { name, answers });
+    setResult(res);
+  };
+
+  const nextQuestion = () => {
+    if (idx < qs.length - 1) {
+      setIdx(idx + 1);
+      setTimer(30);
+    } else {
+      submitQuiz();
+    }
+  };
+
+  // Timer countdown and auto-advance
+  useEffect(() => {
+    if (!started || result) return;
+    if (timer === 0) {
+      nextQuestion();
+      return;
+    }
+    const t = setTimeout(() => setTimer(timer - 1), 1000);
+    return () => clearTimeout(t);
+  }, [timer, started, result, idx]);
+
+  if (result) {
+    return (
+      <div style={{ padding: 40, textAlign: 'center', fontFamily: 'Arial, sans-serif' }}>
+        <h2>Quiz Completed!</h2>
+        <div style={{ background: '#e8f5e9', padding: 25, borderRadius: 8, display: 'inline-block' }}>
+          <h3>Congratulations, {name}!</h3>
+          <p style={{ fontSize: 22, fontWeight: 'bold', color: '#2e7d32' }}>
+            Your Score: {result.score} / {result.total}
+          </p>
+          <p>Your attempt has been saved to the database.</p>
+          <button onClick={() => window.location.reload()} style={{ padding: '8px 16px', background: '#2196f3', color: 'white', border: 'none', cursor: 'pointer' }}>
+            Take Quiz Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!started) {
+    return (
+      <div style={{ padding: 30, maxWidth: 500, margin: '50px auto', border: '1px solid #ccc', borderRadius: 8, fontFamily: 'Arial, sans-serif' }}>
+        <h2>Online Quiz Portal</h2>
+        <p>Enter your name to start the 10-question timed quiz:</p>
+        <input
+          placeholder="Enter Your Name..."
+          value={name}
+          onChange={e => setName(e.target.value)}
+          style={{ width: '100%', padding: 10, boxSizing: 'border-box', marginBottom: 15 }}
+        />
+        <button
+          disabled={!name.trim() || qs.length === 0}
+          onClick={() => setStarted(true)}
+          style={{ width: '100%', padding: 12, background: name.trim() ? '#4caf50' : '#ccc', color: 'white', border: 'none', cursor: 'pointer', fontSize: 16 }}
+        >
+          {qs.length === 0 ? 'Loading Questions...' : 'Start Quiz'}
+        </button>
+      </div>
+    );
+  }
+
+  const currentQ = qs[idx];
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 700, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #ddd', paddingBottom: 10 }}>
+        <h3>Question {idx + 1} of {qs.length}</h3>
+        <span style={{ fontSize: 18, fontWeight: 'bold', color: timer <= 10 ? 'red' : '#333' }}>
+          ⏱ Time Left: {timer}s
+        </span>
+      </div>
+
+      <h3 style={{ margin: '20px 0' }}>{currentQ?.q}</h3>
+
+      <div style={{ marginBottom: 25 }}>
+        {currentQ?.options.map((opt, optIdx) => (
+          <div key={optIdx} style={{ margin: '10px 0', padding: 10, background: answers[currentQ._id] === optIdx ? '#bbdefb' : '#f5f5f5', borderRadius: 6, cursor: 'pointer' }}>
+            <label style={{ cursor: 'pointer', display: 'block' }}>
+              <input
+                type="radio"
+                name={`question_${currentQ._id}`}
+                checked={answers[currentQ._id] === optIdx}
+                onChange={() => setAnswers({ ...answers, [currentQ._id]: optIdx })}
+                style={{ marginRight: 10 }}
+              />
+              {opt}
+            </label>
+          </div>
+        ))}
+      </div>
+
+      <button
+        onClick={nextQuestion}
+        style={{ padding: '10px 25px', background: '#1976d2', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 16 }}
+      >
+        {idx < qs.length - 1 ? 'Next Question →' : 'Submit Quiz'}
+      </button>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Type Name -> Click "Start Quiz".
+[ ] Answer Question 1 -> Verify timer is ticking down.
+[ ] Click "Next Question" -> Index advances to Question 2/10, timer resets to 30s.
+[ ] Answer remaining questions and click "Submit Quiz".
+[ ] Verify Score screen displays: "Your Score: X / 10" and result is stored in MongoDB.

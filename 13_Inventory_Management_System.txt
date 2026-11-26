@@ -1,0 +1,219 @@
+================================================================================
+QUESTION 13: INVENTORY MANAGEMENT SYSTEM
+================================================================================
+Goal: Manage products (name, quantity, price, supplier) with full CRUD. Show a
+“Low Stock” highlight when the quantity is below a threshold, and add an API
+endpoint that returns the total inventory value.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Product model stores: name, quantity (Number), price (Number), supplier.
+2. Full CRUD endpoints: GET, POST, PUT, DELETE /products.
+3. Special Endpoint: GET /total-value calculates the sum of (quantity * price)
+   across all inventory products and returns `{ totalValue }`.
+4. Low Stock Highlight: Any product with quantity < 5 is visually highlighted
+   with a red badge / pink background.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q13
+   cd q13
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q13" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Product = mongoose.model('Product', {
+  name: String,
+  quantity: Number,
+  price: Number,
+  supplier: String
+});
+
+app.get('/products', async (req, res) => res.json(await Product.find()));
+app.post('/products', async (req, res) => res.json(await Product.create(req.body)));
+app.put('/products/:id', async (req, res) => res.json(await Product.findByIdAndUpdate(req.params.id, req.body, { new: true })));
+app.delete('/products/:id', async (req, res) => { await Product.findByIdAndDelete(req.params.id); res.json({ ok: 1 }); });
+
+// API endpoint returning total inventory value
+app.get('/total-value', async (req, res) => {
+  const all = await Product.find();
+  const totalValue = all.reduce((sum, p) => sum + (p.quantity * p.price), 0);
+  res.json({ totalValue });
+});
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+const LOW_STOCK_THRESHOLD = 5;
+const empty = { name: '', quantity: '', price: '', supplier: '' };
+
+export default function App() {
+  const [list, setList] = useState([]);
+  const [form, setForm] = useState(empty);
+  const [editId, setEditId] = useState(null);
+  const [totalValue, setTotalValue] = useState(0);
+
+  const load = () => {
+    j('/products').then(setList);
+    j('/total-value').then(data => setTotalValue(data.totalValue));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const save = async e => {
+    e.preventDefault();
+    const payload = {
+      ...form,
+      quantity: Number(form.quantity),
+      price: Number(form.price)
+    };
+    if (editId) {
+      await j('/products/' + editId, 'PUT', payload);
+    } else {
+      await j('/products', 'POST', payload);
+    }
+    setForm(empty);
+    setEditId(null);
+    load();
+  };
+
+  const del = async id => {
+    if (window.confirm('Delete product?')) {
+      await j('/products/' + id, 'DELETE');
+      load();
+    }
+  };
+
+  const edit = p => {
+    setForm(p);
+    setEditId(p._id);
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <h2>Inventory Management System</h2>
+
+      {/* Total Inventory Value Banner */}
+      <div style={{ background: '#e3f2fd', border: '1px solid #90caf9', padding: 15, borderRadius: 8, marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div>
+          <h3 style={{ margin: '0 0 5px 0' }}>Total Inventory Valuation</h3>
+          <span style={{ color: '#555' }}>Computed from GET /total-value API</span>
+        </div>
+        <div style={{ fontSize: 24, fontWeight: 'bold', color: '#1565c0' }}>
+          Rs. {totalValue}
+        </div>
+      </div>
+
+      {/* Product Form */}
+      <form onSubmit={save} style={{ background: '#f4f4f4', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+        <h4>{editId ? 'Edit Product' : 'Add New Inventory Product'}</h4>
+        <input name="name" placeholder="Product Name" value={form.name} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input type="number" name="quantity" placeholder="Quantity" value={form.quantity} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input type="number" name="price" placeholder="Unit Price (Rs)" value={form.price} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <input name="supplier" placeholder="Supplier Name" value={form.supplier} onChange={change} required style={{ margin: 5, padding: 8 }} />
+        <button style={{ margin: 5, padding: '8px 16px', background: editId ? '#ff9800' : '#4caf50', color: 'white', border: 'none', cursor: 'pointer' }}>
+          {editId ? 'Update Product' : 'Add Product'}
+        </button>
+        {editId && (
+          <button type="button" onClick={() => { setForm(empty); setEditId(null); }} style={{ margin: 5, padding: '8px 16px', cursor: 'pointer' }}>
+            Cancel
+          </button>
+        )}
+      </form>
+
+      {/* Inventory Table */}
+      <h3>Stock Items ({list.length})</h3>
+      <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead style={{ background: '#eee' }}>
+          <tr>
+            <th>Product Name</th>
+            <th>Quantity</th>
+            <th>Unit Price</th>
+            <th>Total Value</th>
+            <th>Supplier</th>
+            <th>Stock Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.length === 0 ? <tr><td colSpan="7" style={{ textAlign: 'center' }}>No products in inventory.</td></tr> : list.map(p => {
+            const isLow = p.quantity < LOW_STOCK_THRESHOLD;
+            return (
+              <tr key={p._id} style={{ background: isLow ? '#ffebee' : 'white' }}>
+                <td><b>{p.name}</b></td>
+                <td>{p.quantity}</td>
+                <td>Rs. {p.price}</td>
+                <td>Rs. {p.quantity * p.price}</td>
+                <td>{p.supplier}</td>
+                <td>
+                  {isLow ? (
+                    <span style={{ color: 'red', fontWeight: 'bold' }}>⚠️ Low Stock (&lt; 5)</span>
+                  ) : (
+                    <span style={{ color: 'green', fontWeight: 'bold' }}>In Stock</span>
+                  )}
+                </td>
+                <td>
+                  <button onClick={() => edit(p)} style={{ marginRight: 5, cursor: 'pointer' }}>Edit</button>
+                  <button onClick={() => del(p._id)} style={{ color: 'red', cursor: 'pointer' }}>Delete</button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Add Product: Name="Keyboard", Qty=10, Price=500, Supplier="Dell" -> Shows "In Stock".
+[ ] Add Product: Name="USB Cable", Qty=2, Price=150, Supplier="HP" -> Shows red highlight with "⚠️ Low Stock (< 5)".
+[ ] Verify Total Inventory Valuation banner shows: (10*500) + (2*150) = Rs. 5300.
+[ ] Edit Keyboard quantity to 3 -> Keyboard row turns into Low Stock, valuation updates.
+[ ] Delete a product -> Product removed and valuation updates.

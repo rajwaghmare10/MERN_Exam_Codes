@@ -1,0 +1,234 @@
+================================================================================
+QUESTION 12: FOOD ORDERING SYSTEM
+================================================================================
+Goal: Display a menu from the database, let the user build an order with quantity,
+calculate the bill, place the order through an API, and show an order history
+page.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Server seeds default food menu items into MongoDB automatically on startup.
+2. User chooses item quantities via number inputs. React calculates total bill live:
+   `total = sum of (item.price * qty[item._id])`.
+3. "Place Order" calls POST /orders to store the order (items list, total bill, timestamp).
+4. "Order History" page calls GET /orders to list all past orders placed.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q12
+   cd q12
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000 & menu items seeded)
+
+6. Open a SECOND terminal in the "q12" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+
+const Item = mongoose.model('Item', { name: String, price: Number });
+const Order = mongoose.model('Order', {
+  items: Array,
+  total: Number,
+  date: { type: Date, default: Date.now }
+});
+
+mongoose.connect('mongodb://127.0.0.1:27017/examdb').then(async () => {
+  if (!await Item.countDocuments()) {
+    await Item.insertMany([
+      { name: 'Veg Cheese Burger', price: 80 },
+      { name: 'Margherita Pizza', price: 200 },
+      { name: 'Red Sauce Pasta', price: 150 },
+      { name: 'French Fries', price: 70 },
+      { name: 'Cold Coffee / Coke', price: 40 }
+    ]);
+    console.log('Food menu items seeded into MongoDB!');
+  }
+});
+
+app.get('/menu', async (req, res) => res.json(await Item.find()));
+app.post('/orders', async (req, res) => res.json(await Order.create(req.body)));
+app.get('/orders', async (req, res) => res.json(await Order.find().sort({ date: -1 })));
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [menu, setMenu] = useState([]);
+  const [qty, setQty] = useState({});
+  const [orders, setOrders] = useState([]);
+  const [tab, setTab] = useState('menu');
+
+  useEffect(() => {
+    j('/menu').then(setMenu);
+    j('/orders').then(setOrders);
+  }, [tab]);
+
+  const setItemQty = (id, val) => {
+    const q = Math.max(0, Number(val));
+    setQty({ ...qty, [id]: q });
+  };
+
+  const selectedItems = menu.filter(m => qty[m._id] > 0);
+  const total = selectedItems.reduce((sum, m) => sum + (m.price * qty[m._id]), 0);
+
+  const placeOrder = async () => {
+    if (total === 0) return alert('Please select at least 1 item with quantity!');
+    const orderItems = selectedItems.map(m => ({
+      name: m.name,
+      price: m.price,
+      quantity: qty[m._id],
+      subtotal: m.price * qty[m._id]
+    }));
+
+    await j('/orders', 'POST', { items: orderItems, total });
+    alert('Order placed successfully! Total bill: Rs. ' + total);
+    setQty({});
+    setTab('history');
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 850, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #ddd', paddingBottom: 10, marginBottom: 20 }}>
+        <h2>Food Ordering System</h2>
+        <div>
+          <button
+            onClick={() => setTab('menu')}
+            style={{ padding: '8px 16px', background: tab === 'menu' ? '#ff5722' : '#eee', color: tab === 'menu' ? 'white' : '#333', border: 'none', cursor: 'pointer', marginRight: 8 }}
+          >
+            Restaurant Menu
+          </button>
+          <button
+            onClick={() => setTab('history')}
+            style={{ padding: '8px 16px', background: tab === 'history' ? '#ff5722' : '#eee', color: tab === 'history' ? 'white' : '#333', border: 'none', cursor: 'pointer' }}
+          >
+            Order History
+          </button>
+        </div>
+      </div>
+
+      {tab === 'menu' ? (
+        <div>
+          <h3>Select Items & Quantities</h3>
+          <table border="1" cellPadding="10" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 20 }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Item Name</th>
+                <th>Price</th>
+                <th>Quantity</th>
+                <th>Item Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {menu.map(m => {
+                const count = qty[m._id] || 0;
+                return (
+                  <tr key={m._id}>
+                    <td><b>{m.name}</b></td>
+                    <td>Rs. {m.price}</td>
+                    <td>
+                      <button onClick={() => setItemQty(m._id, count - 1)} style={{ padding: '4px 8px', cursor: 'pointer' }}>-</button>
+                      <input
+                        type="number"
+                        min="0"
+                        value={count}
+                        onChange={e => setItemQty(m._id, e.target.value)}
+                        style={{ width: 50, textAlign: 'center', margin: '0 5px', padding: 4 }}
+                      />
+                      <button onClick={() => setItemQty(m._id, count + 1)} style={{ padding: '4px 8px', cursor: 'pointer' }}>+</button>
+                    </td>
+                    <td>Rs. {m.price * count}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          {/* Bill Calculation Box */}
+          <div style={{ background: '#fff3e0', padding: 20, borderRadius: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <h3 style={{ margin: '0 0 5px 0' }}>Total Bill: Rs. {total}</h3>
+              <span style={{ color: '#666' }}>({selectedItems.length} unique items selected)</span>
+            </div>
+            <button
+              onClick={placeOrder}
+              disabled={total === 0}
+              style={{ padding: '12px 24px', background: total > 0 ? '#4caf50' : '#ccc', color: 'white', border: 'none', borderRadius: 4, cursor: total > 0 ? 'pointer' : 'not-allowed', fontSize: 16 }}
+            >
+              Place Order Now
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <h3>Past Order History ({orders.length})</h3>
+          {orders.length === 0 ? <p>No orders placed yet.</p> : (
+            <div style={{ display: 'grid', gap: 15 }}>
+              {orders.map(o => (
+                <div key={o._id} style={{ border: '1px solid #ddd', borderRadius: 8, padding: 15, background: '#fafafa' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                    <b>Order ID: {o._id}</b>
+                    <span style={{ color: '#666' }}>{new Date(o.date).toLocaleString()}</span>
+                  </div>
+                  <ul>
+                    {o.items.map((it, idx) => (
+                      <li key={idx}>
+                        {it.name} × {it.quantity || it.qty} = Rs. {it.subtotal || (it.price * (it.quantity || it.qty))}
+                      </li>
+                    ))}
+                  </ul>
+                  <h4 style={{ margin: 0, color: '#2e7d32' }}>Grand Total Paid: Rs. {o.total}</h4>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Menu loads with Burger, Pizza, Pasta, Fries, Coke.
+[ ] Increase Burger qty to 2 (Rs. 160) and Pizza qty to 1 (Rs. 200).
+[ ] Verify Total Bill calculates live to Rs. 360.
+[ ] Click "Place Order Now" -> Success alert pops up.
+[ ] Switches to "Order History" -> Shows the order with Burger x2, Pizza x1 and Total Rs. 360.

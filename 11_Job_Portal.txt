@@ -1,0 +1,240 @@
+================================================================================
+QUESTION 11: JOB PORTAL
+================================================================================
+Goal: Build pages where recruiters post jobs and students view and apply for
+them. Include a job search by title or location, and store each application
+with the student’s details in the database.
+
+--------------------------------------------------------------------------------
+HOW IT WORKS & VIVA ANSWERS (Say this in viva)
+--------------------------------------------------------------------------------
+1. Two Roles: Recruiter and Student (toggleable via dropdown or buttons).
+2. Recruiter: Posts job openings (title, company, location, description) and views
+   all student applications.
+3. Student: Searches jobs by title OR location using a regex query ($or: [{title: re}, {location: re}]),
+   fills personal details (name, email, skills), and submits an application stored
+   in the Application collection.
+
+--------------------------------------------------------------------------------
+STEP-BY-STEP SETUP INSTRUCTIONS
+--------------------------------------------------------------------------------
+1. Ensure MongoDB service is running.
+2. Create project folders:
+   mkdir q11
+   cd q11
+   mkdir server
+   cd server
+
+3. Initialize backend and install dependencies:
+   npm init -y
+   npm install express mongoose cors
+
+4. Create server/server.js and paste the BACKEND CODE below.
+5. Run backend:
+   node server.js
+   (Output: Server running on http://localhost:5000)
+
+6. Open a SECOND terminal in the "q11" folder and create the Vite React frontend:
+   npm create vite@latest client -- --template react
+   cd client
+   npm install
+
+7. Open client/src/App.jsx, DELETE all code, and paste the FRONTEND CODE below.
+   (Note: No CSS file needed! All styling is inline).
+
+8. Start the frontend:
+   npm run dev
+   (Open the browser link, usually http://localhost:5173)
+
+--------------------------------------------------------------------------------
+BACKEND CODE (server/server.js)
+--------------------------------------------------------------------------------
+const express = require('express'), mongoose = require('mongoose'), cors = require('cors');
+const app = express();
+app.use(cors(), express.json());
+mongoose.connect('mongodb://127.0.0.1:27017/examdb');
+
+const Job = mongoose.model('Job', {
+  title: String,
+  company: String,
+  location: String,
+  description: String
+});
+
+const Application = mongoose.model('Application', {
+  jobId: String,
+  jobTitle: String,
+  company: String,
+  name: String,
+  email: String,
+  skills: String,
+  appliedAt: { type: Date, default: Date.now }
+});
+
+app.post('/jobs', async (req, res) => res.json(await Job.create(req.body)));
+
+app.get('/jobs', async (req, res) => {
+  const s = req.query.search || '';
+  const re = new RegExp(s, 'i');
+  res.json(await Job.find({ $or: [{ title: re }, { location: re }] }));
+});
+
+app.post('/apply', async (req, res) => res.json(await Application.create(req.body)));
+
+app.get('/applications', async (req, res) => res.json(await Application.find().sort({ appliedAt: -1 })));
+
+app.listen(5000, () => console.log('Server running on http://localhost:5000'));
+
+--------------------------------------------------------------------------------
+FRONTEND CODE (client/src/App.jsx)
+--------------------------------------------------------------------------------
+import { useState, useEffect } from 'react';
+
+const j = (u, m = 'GET', b) => fetch('http://localhost:5000' + u, {
+  method: m,
+  headers: { 'Content-Type': 'application/json' },
+  body: b ? JSON.stringify(b) : undefined
+}).then(r => r.json());
+
+export default function App() {
+  const [role, setRole] = useState('Student');
+  const [jobs, setJobs] = useState([]);
+  const [apps, setApps] = useState([]);
+  const [search, setSearch] = useState('');
+  const [jobForm, setJobForm] = useState({ title: '', company: '', location: '', description: '' });
+  const [studentForm, setStudentForm] = useState({ name: '', email: '', skills: '' });
+
+  const loadJobs = () => j('/jobs?search=' + encodeURIComponent(search)).then(setJobs);
+  const loadApps = () => j('/applications').then(setApps);
+
+  useEffect(() => {
+    loadJobs();
+    if (role === 'Recruiter') loadApps();
+  }, [role, search]);
+
+  const postJob = async e => {
+    e.preventDefault();
+    await j('/jobs', 'POST', jobForm);
+    alert('Job posted successfully!');
+    setJobForm({ title: '', company: '', location: '', description: '' });
+    loadJobs();
+  };
+
+  const applyJob = async job => {
+    if (!studentForm.name.trim() || !studentForm.email.trim()) {
+      return alert('Please enter your Name and Email in the Student Profile above before applying!');
+    }
+    await j('/apply', 'POST', {
+      jobId: job._id,
+      jobTitle: job.title,
+      company: job.company,
+      name: studentForm.name,
+      email: studentForm.email,
+      skills: studentForm.skills
+    });
+    alert('Application submitted successfully for ' + job.title + ' at ' + job.company + '!');
+  };
+
+  return (
+    <div style={{ padding: 20, fontFamily: 'Arial, sans-serif', maxWidth: 900, margin: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #ddd', paddingBottom: 10, marginBottom: 20 }}>
+        <h2>Job Recruitment Portal</h2>
+        <div>
+          <b>Current Role: </b>
+          <select value={role} onChange={e => setRole(e.target.value)} style={{ padding: 6, fontWeight: 'bold' }}>
+            <option>Student</option>
+            <option>Recruiter</option>
+          </select>
+        </div>
+      </div>
+
+      {role === 'Recruiter' ? (
+        <div>
+          <form onSubmit={postJob} style={{ background: '#f4f4f4', padding: 20, borderRadius: 8, marginBottom: 25 }}>
+            <h3>Post a New Job Opening</h3>
+            <p>Job Title:<br /><input value={jobForm.title} onChange={e => setJobForm({ ...jobForm, title: e.target.value })} required style={{ width: '100%', padding: 8 }} /></p>
+            <p>Company Name:<br /><input value={jobForm.company} onChange={e => setJobForm({ ...jobForm, company: e.target.value })} required style={{ width: '100%', padding: 8 }} /></p>
+            <p>Location:<br /><input value={jobForm.location} onChange={e => setJobForm({ ...jobForm, location: e.target.value })} required style={{ width: '100%', padding: 8 }} /></p>
+            <p>Job Description:<br /><textarea value={jobForm.description} onChange={e => setJobForm({ ...jobForm, description: e.target.value })} required style={{ width: '100%', padding: 8 }} /></p>
+            <button style={{ padding: '10px 20px', background: '#2196f3', color: 'white', border: 'none', cursor: 'pointer' }}>Post Job</button>
+          </form>
+
+          <h3>Received Applications ({apps.length})</h3>
+          <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ background: '#eee' }}>
+              <tr>
+                <th>Job Title</th>
+                <th>Company</th>
+                <th>Applicant Name</th>
+                <th>Email</th>
+                <th>Skills</th>
+                <th>Applied Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {apps.length === 0 ? <tr><td colSpan="6" style={{ textAlign: 'center' }}>No applications received yet.</td></tr> : apps.map(a => (
+                <tr key={a._id}>
+                  <td><b>{a.jobTitle}</b></td>
+                  <td>{a.company}</td>
+                  <td>{a.name}</td>
+                  <td>{a.email}</td>
+                  <td>{a.skills}</td>
+                  <td>{new Date(a.appliedAt).toLocaleDateString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div>
+          {/* Student Profile Box */}
+          <div style={{ background: '#e8f5e9', padding: 15, borderRadius: 8, marginBottom: 20 }}>
+            <h4>Your Applicant Profile (Fill once to apply)</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+              <input placeholder="Your Name" value={studentForm.name} onChange={e => setStudentForm({ ...studentForm, name: e.target.value })} style={{ padding: 8 }} />
+              <input placeholder="Your Email" value={studentForm.email} onChange={e => setStudentForm({ ...studentForm, email: e.target.value })} style={{ padding: 8 }} />
+              <input placeholder="Key Skills (e.g. React, Node)" value={studentForm.skills} onChange={e => setStudentForm({ ...studentForm, skills: e.target.value })} style={{ padding: 8 }} />
+            </div>
+          </div>
+
+          {/* Job Search */}
+          <input
+            placeholder="🔍 Search jobs by title or location (e.g. 'Developer' or 'Pune')..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            style={{ width: '100%', padding: 10, boxSizing: 'border-box', marginBottom: 20 }}
+          />
+
+          <h3>Available Job Openings ({jobs.length})</h3>
+          {jobs.length === 0 ? <p>No matching jobs found.</p> : (
+            <div style={{ display: 'grid', gap: 15 }}>
+              {jobs.map(j => (
+                <div key={j._id} style={{ border: '1px solid #ccc', borderRadius: 8, padding: 15, background: '#fff' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <h3 style={{ margin: '0 0 5px 0' }}>{j.title}</h3>
+                    <span style={{ background: '#e0f2f1', color: '#00796b', padding: '4px 8px', borderRadius: 4 }}>📍 {j.location}</span>
+                  </div>
+                  <h4 style={{ margin: '0 0 10px 0', color: '#555' }}>🏢 {j.company}</h4>
+                  <p style={{ margin: '0 0 15px 0', color: '#666' }}>{j.description}</p>
+                  <button onClick={() => applyJob(j)} style={{ padding: '8px 16px', background: '#4caf50', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+                    Apply Now
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+--------------------------------------------------------------------------------
+TESTING CHECKLIST FOR EXAM
+--------------------------------------------------------------------------------
+[ ] Switch role to "Recruiter" -> Post a job: "Full Stack Engineer", "TCS", "Pune", "MERN Stack skills required".
+[ ] Switch role back to "Student" -> See the job listed.
+[ ] Test search box: Type "Pune" -> TCS job appears. Type "Delhi" -> Disappears.
+[ ] In Student Profile, enter: Name="Rahul Sharma", Email="rahul@gmail.com", Skills="React, Node".
+[ ] Click "Apply Now" -> Alert confirms application.
+[ ] Switch role to "Recruiter" -> Verify Rahul's application appears in the Received Applications table.
